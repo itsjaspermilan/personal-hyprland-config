@@ -77,6 +77,11 @@ Read `README.md` first for what everything does. This file collects the gotchas.
   instance on a headless output: `hyprctl output create headless`, then
   `firefox --new-instance --class fftest --profile /tmp/fftest` with a window rule sending `fftest` there.
   Remove the output afterwards.
+- Firefox uses `~/.mozilla/firefox` whenever it exists, and only falls back to `~/.config/mozilla/firefox`
+  otherwise. Even a `--profile /tmp/...` test run creates `~/.mozilla/firefox` (crash reports), and the user's
+  next normal start then opens a new empty profile there (looks like being signed out with all data gone).
+  After any test run, check that `~/.mozilla` doesn't exist and move it aside if it does (only once Firefox
+  has quit).
 
 ## Screenshots and measuring
 
