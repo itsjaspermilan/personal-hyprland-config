@@ -81,7 +81,8 @@ INTERFACES = f"""
   </interface>
 </node>
 """
-CAPABILITIES = ["actions", "body", "body-markup", "icon-static", "persistence", "x-canonical-private-synchronous"]
+CAPABILITIES = ["actions", "body", "body-markup", "icon-static", "persistence", "sound",
+                "x-canonical-private-synchronous"]
 
 # NotificationClosed reasons
 EXPIRED, DISMISSED, CLOSED_BY_APP = 1, 2, 3
@@ -93,6 +94,7 @@ MAX_POPUPS = 4  # older ones leave the screen early but stay in the history
 WIDTH, OSD_WIDTH = 360, 280
 ICON_SIZE = 32
 ANIMATION_MS = 250
+SOUND, CRITICAL_SOUND = "message-new-instant", "dialog-warning"  # freedesktop sound theme names
 # Room around the cards for their shadow; the layer margins push it outside the area the windows use, so the
 # cards line up with the windows' top-right corner (gaps_out = 8 in hyprland.lua).
 SHADOW, GAP = 16, 8
@@ -178,6 +180,21 @@ def image_from_hint(data):
     width, height, rowstride, has_alpha, _bits, _channels, pixels = data
     memory_format = Gdk.MemoryFormat.R8G8B8A8 if has_alpha else Gdk.MemoryFormat.R8G8B8
     return Gdk.MemoryTexture.new(width, height, memory_format, GLib.Bytes.new(bytes(pixels)), rowstride)
+
+
+def play_sound(hints, urgency):
+    """Play the notification's sound (sound-file or sound-name hint), or the default one, unless it's
+    low urgency or asks for silence. canberra-gtk-play goes through PipeWire, so it follows mute."""
+    if hints.get("suppress-sound") or urgency == LOW:
+        return
+    if file := hints.get("sound-file"):
+        args = ["-f", file]
+    else:
+        args = ["-i", hints.get("sound-name") or (CRITICAL_SOUND if urgency == CRITICAL else SOUND)]
+    try:
+        Gio.Subprocess.new(["canberra-gtk-play", "-d", "notification", *args], Gio.SubprocessFlags.STDERR_SILENCE)
+    except GLib.Error as error:
+        print(f"notifications: can't play a sound: {error.message}", file=sys.stderr)
 
 
 class Notification:
@@ -515,6 +532,7 @@ class Daemon(Gtk.Application):
         if popup := self.popups.get(nid):
             popup.show(n)
         elif not self.dnd or n.urgency == CRITICAL:
+            play_sound(hints, n.urgency)
             self.popups[nid] = Popup(self, n)
             self.column.add(self.popups[nid])
             for old in self.column.popups()[MAX_POPUPS:]:

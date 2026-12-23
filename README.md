@@ -11,7 +11,7 @@ weather, stocks) and gradient wallpapers. Everything follows the GNOME light/dar
 sudo pacman -S --needed hyprland uwsm kitty ironbar gtk4-layer-shell libnotify hyprpaper hyprlock hypridle \
   hyprpolkitagent cliphist playerctl brightnessctl grim slurp swash wl-clipboard hyprpicker imagemagick \
   python-gobject gtk4 libadwaita networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
-  ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig
+  ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig libcanberra sound-theme-freedesktop
 ```
 
 Optional: `fprintd` (fingerprint unlock on the lock screen), `kwallet` and `ksshaskpass` (SSH key unlocked at
@@ -114,6 +114,10 @@ in at the top right, lined up with the windows, use the system font and colours,
 stay until dismissed). Hovering pauses the timer. Click a card to open it (the app's default action), right-click
 or use × to dismiss it, and action buttons work as usual. Volume and brightness levels (from `osd.sh`) show as a
 single card at the top centre instead.
+
+Each card that pops up plays the freedesktop `message-new-instant` sound (`dialog-warning` for critical ones)
+through `canberra-gtk-play`, or the app's own `sound-file`/`sound-name`. Low-urgency notifications, ones that ask
+for `suppress-sound`, updates to a card already on screen and anything held back by Do not disturb stay silent.
 
 Cards that time out stay in the history: the bell on the bar shows how many there are, and its tab in the control
 panel (click the bell or press Super+A) lists them. Enter opens one, Delete dismisses it, and the first rows turn
