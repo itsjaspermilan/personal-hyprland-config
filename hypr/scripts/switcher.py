@@ -100,13 +100,17 @@ def capture(client):
         pass
 
 
-def capture_focused():
-    """Capture the focused window."""
+def capture_focused(previous):
+    """Capture the focused window once it has been focused, on its own workspace, for two checks in a row
+    (a workspace slide or a focus change in progress would otherwise end up in the picture).
+    Returns the address to pass in next time."""
     client = hyprctl_json("activewindow")
-    if not client or not client.get("mapped") or client["class"] in IGNORED_CLASSES:
-        return
-    if client["workspace"]["id"] >= 0:  # not the scratchpad, which may be sliding in or out
+    workspace = hyprctl_json("activeworkspace")
+    if not client or not client.get("mapped") or client["class"] in IGNORED_CLASSES or not workspace:
+        return None
+    if client["address"] == previous and client["workspace"]["id"] == workspace["id"] > 0:
         capture(client)
+    return client["address"]
 
 
 class Icons:
@@ -141,10 +145,13 @@ class Switcher(Gtk.Application):
         self.cards = []
         self.index = 0
         self.icons = None
+        self.settled = None  # the window the last check found focused
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
         PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+        for old in PREVIEW_DIR.glob("*.png"):
+            old.unlink()
         FIFO.unlink(missing_ok=True)
         os.mkfifo(FIFO, 0o600)
         self.fifo_fd = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)  # read-write, so it never sees EOF
@@ -167,7 +174,7 @@ class Switcher(Gtk.Application):
 
     def tick(self):
         if not self.showing():  # the overlay would end up in the picture
-            capture_focused()
+            self.settled = capture_focused(self.settled)
             alive = {c["address"] for c in hyprctl_json("clients") or []}
             for path in PREVIEW_DIR.glob("0x*.png"):
                 if path.stem not in alive:
