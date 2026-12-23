@@ -26,8 +26,8 @@ cd ~/dotfiles && ./install.sh && hyprctl reload
 ```
 
 `install.sh` symlinks the configs into `~/.config` (anything already there is moved to `*.bak-<time>`), generates
-the wallpapers into `~/Pictures/Wallpapers`, registers the notification daemon with D-Bus, adds a launcher entry
-for Messages, sets GTK font hinting
+the wallpapers into `~/Pictures/Wallpapers`, registers the notification daemon and the Messages service with D-Bus,
+adds a launcher entry for Messages and a `messages` command in `~/.local/bin`, sets GTK font hinting
 for fractional scaling and applies the theme. Because the files are symlinks, edits in the repo take effect on the
 next reload.
 
@@ -37,7 +37,9 @@ next reload.
 - `hypr/scripts/`:
   - `panel.py`: the control panel popup (Notifications, Wi-Fi, Bluetooth, Volume, Power profile, Session)
   - `notifications.py`: the notification daemon, which also draws the volume/brightness popup
-  - `messages.py`: the Messages app (SMS from the phone over Bluetooth); `bt_map.py` talks to the phone
+  - `messages_service.py`: the Messages service (SMS from the phone over Bluetooth); `bt_map.py` talks to the
+    phone. `messages.py` is its window and `messages_tui.py` its terminal version; `messages_core.py` is what they
+    share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
@@ -122,10 +124,30 @@ Hyprland starts the daemon; `install.sh` also registers it as a D-Bus service so
 
 ## Messages
 
-`hypr/scripts/messages.py` shows the texts (SMS) on the phone and sends new ones, over Bluetooth's Message Access
-Profile (the one car stereos use), so it needs no app on the phone. It starts in the background with Hyprland and
-pops up a notification for each new text: click it, or Reply, to open the conversation. Start Messages from the
-launcher for the window; closing it leaves the app running. Ctrl+N starts a new conversation, Ctrl+Q quits.
+Messages shows the texts (SMS) on the phone and sends new ones, over Bluetooth's Message Access Profile (the one
+car stereos use), so it needs no app on the phone. A small service, `hypr/scripts/messages_service.py`, starts
+with Hyprland, keeps the one Bluetooth connection and the history, and pops up a notification for each new text:
+click it, or Reply, to open the conversation. Two front ends talk to it over D-Bus (`dev.jasper.messages.Service`,
+which also starts it on demand):
+
+- the window, `messages.py`: Messages in the launcher. Drag the divider to resize the conversation list (it is
+  remembered); narrower than 600 px it shows the list or one conversation. It is see-through like Firefox.
+  Ctrl+N starts a new conversation, Ctrl+W closes the window.
+- the terminal version, `messages` (`messages_tui.py`): Up/Down or j/k choose a conversation, Enter writes,
+  Enter sends, Esc goes back, n starts a new conversation, r retries what failed, x deletes the last unsent
+  message, < and > resize the list, q quits.
+
+Both turn Slack-style codes into emoji: `:fire:` becomes 🔥 as the second colon is typed, and after `:` and two
+letters a list of matches comes up (Up/Down, Tab or Enter to take it, Esc to close). The codes are Slack's names
+plus GTK's emoji names (`emoji_codes.py`).
+
+Sending is checked, and messages stay in order. Each one waits until every earlier message to the same person
+has gone out, then is handed to the phone (retried up to 3 times if the phone doesn't take it, after checking
+it really didn't). It counts as sent when the phone reports it sent or lists it in its sent folder; if the phone
+reports a failure, or neither happens within 2 minutes, it shows "Not sent" with Retry and Delete, and a
+notification says so. Later messages to that person wait until it is retried or deleted. Messages written while
+the phone is away say "Waiting for phone" and go out, in order, once it is back, also after a restart.
+"Delivered" shows under the last message when the phone reports it delivered.
 
 Setup, once: pair the phone (Settings → Connected devices → Pair new device on Android) and allow access to text
 messages when it asks. In the phone's Bluetooth settings for the laptop, turn off Phone calls and Media audio
