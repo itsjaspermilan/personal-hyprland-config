@@ -288,49 +288,76 @@ class WifiPage(Page):
     def __init__(self, bar):
         super().__init__("Wi-Fi", bar)
         self.pending_ssid = None
+        self.scanned = False
         self.entry = Gtk.Entry(visibility=False, visible=False)
         self.entry.connect("activate", self.submit_password)
         self.extra.append(self.entry)
 
     def refresh(self):
+        self.scanned = False
+        self.load()
+
+    def load(self, rescan=False):
+        """Read the Wi-Fi state. Scans only when asked, or when we're not connected to anything."""
         def fetch():
             enabled = run("nmcli", "-t", "-f", "WIFI", "general").strip() == "enabled"
-            networks, seen = [], set()
-            for line in run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY",
-                            "device", "wifi", "list", "--rescan", "no").splitlines():
+            profiles, active = [], set()
+            for line in run("nmcli", "-t", "-f", "NAME,TYPE,TIMESTAMP,ACTIVE", "connection", "show").splitlines():
                 fields = nm_fields(line)
-                if len(fields) < 4:
-                    continue
-                in_use, ssid, strength, security = fields[:4]
-                if ssid and ssid not in seen:
-                    seen.add(ssid)
-                    networks.append((in_use == "*", ssid, strength, bool(security)))
-            saved = {nm_fields(n)[0] for n in run("nmcli", "-t", "-f", "NAME", "connection", "show").splitlines()}
-            return enabled, networks, saved
+                if len(fields) == 4 and fields[1] == "802-11-wireless":
+                    profiles.append((fields[0], int(fields[2] or 0)))
+                    if fields[3] == "yes":
+                        active.add(fields[0])
+            scan = enabled and (rescan or not active)
+            networks = {}
+            for line in run("nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list",
+                            "--rescan", "yes" if scan else "no").splitlines():
+                fields = nm_fields(line)
+                if len(fields) >= 3 and fields[0] and fields[0] not in networks:
+                    networks[fields[0]] = (fields[1], bool(fields[2]))
+            return enabled, networks, profiles, active, scan
+        self.set_status("Scanning..." if rescan else "")
         in_background(fetch, self.fill)
 
     def fill(self, data):
-        enabled, networks, saved = data
+        enabled, networks, profiles, active, scanned = data
+        self.scanned = self.scanned or scanned
         self.clear()
         self.add(f"Wi-Fi is {'on' if enabled else 'off'}", f"Enter to turn {'off' if enabled else 'on'}",
                  lambda: self.set_enabled(not enabled))
-        for in_use, ssid, strength, secured in networks:
-            sub = f"{strength}%" + ("  \uf023" if secured else "") + ("  saved" if ssid in saved else "")
-            self.add(ssid, sub, lambda s=ssid, k=ssid in saved, p=secured: self.connect_to(s, k, p), marked=in_use)
+        profiles.sort(key=lambda p: (p[0] not in active, -p[1]))
+        known = {name for name, _ in profiles}
+        for name, used in profiles:
+            if name not in active and name not in networks and not used:
+                continue  # a profile that never connected and isn't nearby is just clutter
+            strength, secured = networks.get(name, (None, True))
+            sub = ("connected" if name in active else "in range" if strength else "out of range")
+            if strength:
+                sub += f"  {strength}%"
+            self.add(name, sub, lambda s=name: self.run_connect(s, "nmcli", "connection", "up", "id", s),
+                     marked=name in active)
+            if name in active and secured:
+                self.add("Show password", name, lambda s=name: self.show_password(s))
         if enabled:
-            self.add("Rescan", action=self.rescan)
+            self.add("Scan for networks", action=lambda: self.load(rescan=True))
+            if self.scanned:
+                for ssid, (strength, secured) in networks.items():
+                    if ssid not in known:
+                        sub = f"{strength}%" + ("  \uf023" if secured else "")
+                        self.add(ssid, sub, lambda s=ssid, p=secured: self.connect_to(s, False, p))
         self.focus_first()
+
+    def show_password(self, name):
+        def done(password):
+            self.set_status(f"{name}: {password.strip()}" if password.strip() else f"No saved password for {name}")
+        in_background(lambda: run("nmcli", "-s", "-g", "802-11-wireless-security.psk",
+                                  "connection", "show", "id", name), done)
 
     def set_enabled(self, on):
         def done(_):
             self.bar.refresh()
-            GLib.timeout_add(1200, lambda: self.refresh() or GLib.SOURCE_REMOVE)
+            GLib.timeout_add(1200, lambda: self.load() or GLib.SOURCE_REMOVE)
         in_background(lambda: run("nmcli", "radio", "wifi", "on" if on else "off"), done)
-
-    def rescan(self):
-        self.set_status("Scanning...")
-        in_background(lambda: run("nmcli", "device", "wifi", "list", "--rescan", "yes"),
-                      lambda _: (self.set_status(""), self.refresh()))
 
     def connect_to(self, ssid, saved, secured):
         if saved:
@@ -360,7 +387,7 @@ class WifiPage(Page):
         def done(ok):
             self.set_status("Connected" if ok else f"Could not connect to {ssid}")
             self.bar.refresh()
-            self.refresh()
+            self.load()
         in_background(lambda: succeeded(*command), done)
 
 
