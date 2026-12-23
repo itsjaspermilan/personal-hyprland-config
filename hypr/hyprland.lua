@@ -109,6 +109,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("~/.config/hypr/scripts/theme.sh apply") -- light/dark theme; also starts ironbar
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
+    hl.exec_cmd("~/.config/hypr/scripts/messages.py --background") -- texts from the phone over Bluetooth
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")

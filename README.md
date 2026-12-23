@@ -2,7 +2,7 @@
 
 My Hyprland desktop on a ThinkPad T14 (CachyOS, display at 1.25 scale): Adwaita colours in light or dark,
 borderless windows with soft shadows, a translucent ironbar whose control icons are the tabs of a popup control
-panel, animated notifications with a history, a GTK4 app launcher with quick answers (maths, time zones, currency,
+panel, animated notifications with a history, a Messages app for the phone's texts over Bluetooth, a GTK4 app launcher with quick answers (maths, time zones, currency,
 weather, stocks) and gradient wallpapers. Everything follows the GNOME light/dark setting.
 
 ## Packages (Arch / CachyOS)
@@ -10,7 +10,7 @@ weather, stocks) and gradient wallpapers. Everything follows the GNOME light/dar
 ```
 sudo pacman -S --needed hyprland uwsm kitty ironbar gtk4-layer-shell libnotify hyprpaper hyprlock hypridle \
   hyprpolkitagent cliphist playerctl brightnessctl grim slurp swash wl-clipboard hyprpicker imagemagick \
-  python-gobject gtk4 networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
+  python-gobject gtk4 libadwaita networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
   ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig
 ```
 
@@ -26,7 +26,8 @@ cd ~/dotfiles && ./install.sh && hyprctl reload
 ```
 
 `install.sh` symlinks the configs into `~/.config` (anything already there is moved to `*.bak-<time>`), generates
-the wallpapers into `~/Pictures/Wallpapers`, registers the notification daemon with D-Bus, sets GTK font hinting
+the wallpapers into `~/Pictures/Wallpapers`, registers the notification daemon with D-Bus, adds a launcher entry
+for Messages, sets GTK font hinting
 for fractional scaling and applies the theme. Because the files are symlinks, edits in the repo take effect on the
 next reload.
 
@@ -36,6 +37,7 @@ next reload.
 - `hypr/scripts/`:
   - `panel.py`: the control panel popup (Notifications, Wi-Fi, Bluetooth, Volume, Power profile, Session)
   - `notifications.py`: the notification daemon, which also draws the volume/brightness popup
+  - `messages.py`: the Messages app (SMS from the phone over Bluetooth); `bt_map.py` talks to the phone
   - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
@@ -117,6 +119,26 @@ Do not disturb on or off (only critical notifications pop up) and clear the list
 `$XDG_RUNTIME_DIR/dev.jasper.notifications.json`, so it survives a daemon restart but not a reboot.
 
 Hyprland starts the daemon; `install.sh` also registers it as a D-Bus service so it starts on demand.
+
+## Messages
+
+`hypr/scripts/messages.py` shows the texts (SMS) on the phone and sends new ones, over Bluetooth's Message Access
+Profile (the one car stereos use), so it needs no app on the phone. It starts in the background with Hyprland and
+pops up a notification for each new text: click it, or Reply, to open the conversation. Start Messages from the
+launcher for the window; closing it leaves the app running. Ctrl+N starts a new conversation, Ctrl+Q quits.
+
+Setup, once: pair the phone (Settings → Connected devices → Pair new device on Android) and allow access to text
+messages when it asks. In the phone's Bluetooth settings for the laptop, turn off Phone calls and Media audio
+unless you want those on the laptop too. Messages finds the paired phone by itself and reconnects whenever it is
+in range; while it's away the window shows the saved history.
+
+How it works: BlueZ's `obexd` opens a MAP session to the phone. `bt_map.py` lists the inbox and sent folders
+(newest 1000 the first time, newest 50 after that), fetches the full text of messages whose listing is shortened,
+and pushes new messages to the outbox. The phone reports new and sent messages to `obexd`, which makes the app
+sync straight away; it also syncs every 10 minutes. Conversations are grouped by the other number's last 10
+digits. Messages are kept in `~/.local/share/dev.jasper.messages/messages.json` (only readable by you). Opening a
+conversation marks its texts read on the phone too. Picture messages (MMS) show their text only, and RCS chats
+don't come through MAP at all.
 
 ## Launcher
 

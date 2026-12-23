@@ -38,6 +38,11 @@ mkdir -p ~/.local/share/dbus-1/services
 printf '[D-BUS Service]\nName=org.freedesktop.Notifications\nExec=%s\n' "$HOME/.config/hypr/scripts/notifications.py" \
   >~/.local/share/dbus-1/services/org.freedesktop.Notifications.service
 
+# A launcher entry for Messages (hypr/scripts/messages.py); the name must match its application id.
+mkdir -p ~/.local/share/applications
+printf '[Desktop Entry]\nType=Application\nName=Messages\nComment=Text messages from your phone\nKeywords=sms;text;phone;\nIcon=chat-message-new-symbolic\nExec=%s\nStartupNotify=true\n' \
+  "$HOME/.config/hypr/scripts/messages.py" >~/.local/share/applications/dev.jasper.messages.desktop
+
 # GTK4's "automatic" font rendering hints glyphs at the unscaled size, so at scale 1.25 the top row of capitals
 # (T, D, P...) comes out faint. Manual rendering with slight hinting hints at the real pixel size.
 if command -v gsettings >/dev/null; then

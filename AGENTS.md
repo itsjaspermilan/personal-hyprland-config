@@ -83,6 +83,22 @@ Read `README.md` first for what everything does. This file collects the gotchas.
   `dev.jasper.Notifications` at `/dev/jasper/Notifications` (Open, Dismiss, Clear, SetDnd), callable with
   `gdbus call`. Clear test notifications afterwards; the user's real ones are in the same history.
 
+## Messages (`hypr/scripts/messages.py`, `bt_map.py`)
+
+- The user's real texts are private: don't screenshot the window or print message text. For UI tests, run
+  `messages.py` with `XDG_DATA_HOME` pointing at a temp dir and `bt_map.MapClient` replaced by a fake GObject with
+  the same signals and methods that emits sample messages, on a headless output (see Firefox below), with a runtime
+  window rule for class `dev.jasper.messages`. Check the real app through its log and counts from the store.
+- One instance only (GApplication). A test copy would just activate the running one: quit it first (Ctrl+Q in the
+  window, or end its PID).
+- The phone's MAP server (Android) rejects the `PeriodBegin` filter (Precondition Failed), returns the same
+  `ConversationId` for every message, and lists newest first. The listing's `Subject` is the text with line breaks
+  and some characters changed or cut off, so `Size != len(Subject)` messages get fetched with `Message1.Get`.
+- obexd starts on demand (D-Bus activation), so `obex.service` showing as inactive is fine. Probe the phone with
+  `dbus-python` on the session bus (`org.bluez.obex`, `Client1.CreateSession(addr, {"Target": "map"})`) and remove
+  the session afterwards.
+- Sending a test text costs a real SMS; only send to the user's own number, with his OK.
+
 ## Firefox
 
 - `userChrome.css` makes `#main-window` the one tinted layer and clears the toolbox/toolbar/sidebar variables
