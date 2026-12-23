@@ -94,7 +94,7 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+F, Super+D, Super+Alt+Space, Super+J | fullscreen, maximise, float, toggle split |
 | Super+arrows, Super+Shift+arrows | focus, move window |
 | Super+1–9/0, Super+Shift+1–9/0 | go to workspace N, move the window there (a new one only right after the last) |
-| Super+Tab, Super+Shift+Tab | window switcher: hold Super, Tab cycles windows most recently used first with previews and app icons, release Super to switch (a quick tap jumps to the previous window) |
+| Super+Tab, Super+Shift+Tab | window switcher: hold Super, Tab cycles windows most recently used first with previews and app icons, release Super to switch, Esc cancels (a quick tap jumps to the previous window) |
 | Super+Ctrl+Left/Right | next workspace |
 | Super+S, Super+Shift+S | scratchpad, move window to it |
 | Super+M, Super+Alt+C | control panel, its Session tab |

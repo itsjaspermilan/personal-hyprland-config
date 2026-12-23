@@ -6,7 +6,9 @@ Usage: switcher.py daemon        start the resident process (exec-once); it also
        switcher.py commit        focus the selected window and close
 
 Each window shows a preview and its app icon. Hold Super and press Tab (Shift+Tab goes back); releasing Super
-focuses the selection (switcher.sh `release`). A quick Super+Tab jumps straight to the previous window.
+focuses the selection, Esc cancels, and clicking a card picks it. A quick Super+Tab jumps straight to the
+previous window. The key binds talk to the resident process through a FIFO (switcher.sh), so there is no
+Python start-up delay; while it shows it holds the keyboard, which is how it notices Super being released.
 Previews come from grim: the focused window is captured every couple of seconds and kept in the runtime
 directory, so windows on other workspaces show how they were last seen. Needs python-gobject, gtk4,
 gtk4-layer-shell, grim and Hyprland (hyprctl).
@@ -40,12 +42,12 @@ except (ImportError, ValueError):
 
 APP_ID = "dev.jasper.switcher"
 STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / APP_ID
-OPEN_FILE = STATE_DIR / "open"  # exists while the switcher is showing; switcher.sh checks it
-RELEASED_FILE = STATE_DIR / "released"  # Super was let go; a late-starting `next` then switches at once
+FIFO = STATE_DIR / "commands"  # switcher.sh writes next / prev / commit lines here
 PREVIEW_DIR = STATE_DIR / "previews"
 CAPTURE_SECONDS = 2
 PREVIEW_SCALE = 0.4  # of the output's pixels; plenty for a 220 px wide card
 CARD_WIDTH, PREVIEW_HEIGHT, ICON_SIZE = 220, 140, 32
+SUPER = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
 IGNORED_CLASSES = ("dev.jasper.panel", "dev.jasper.launcher")
 
 CSS = b"""
@@ -147,7 +149,10 @@ class Switcher(Gtk.Application):
     def do_startup(self):
         Gtk.Application.do_startup(self)
         PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-        OPEN_FILE.unlink(missing_ok=True)
+        FIFO.unlink(missing_ok=True)
+        os.mkfifo(FIFO, 0o600)
+        self.fifo_fd = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)  # read-write, so it never sees EOF
+        GLib.io_add_watch(self.fifo_fd, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, self.on_fifo)
         css = Gtk.CssProvider()
         css.load_from_data(CSS)
         Gtk.Settings.get_default().bind_property("gtk-interface-color-scheme", css, "prefers-color-scheme",
@@ -161,11 +166,11 @@ class Switcher(Gtk.Application):
         GLib.timeout_add_seconds(CAPTURE_SECONDS, self.tick)
 
     def do_shutdown(self):
-        OPEN_FILE.unlink(missing_ok=True)
+        FIFO.unlink(missing_ok=True)
         Gtk.Application.do_shutdown(self)
 
     def tick(self):
-        if not OPEN_FILE.exists():  # the overlay would end up in the picture
+        if not self.showing():  # the overlay would end up in the picture
             capture_focused(max_age=CAPTURE_SECONDS - 0.5)
             alive = {c["address"] for c in hyprctl_json("clients") or []}
             for path in PREVIEW_DIR.glob("0x*.png"):
@@ -173,35 +178,44 @@ class Switcher(Gtk.Application):
                     path.unlink(missing_ok=True)
         return GLib.SOURCE_CONTINUE
 
+    def showing(self):
+        return self.win is not None and self.win.get_visible()
+
+    def on_fifo(self, fd, _condition):
+        for command in os.read(fd, 256).decode().split():
+            self.handle(command)
+        return GLib.SOURCE_CONTINUE
+
     def do_command_line(self, command_line):
         args = command_line.get_arguments()[1:]
         action = args[0] if args else "daemon"
+        if action not in ("daemon", "next", "prev", "commit"):
+            command_line.printerr_literal("usage: switcher.py [daemon|next|prev|commit]\n")
+            return 2
+        self.handle(action)
+        return 0
+
+    def handle(self, action):
         if action in ("next", "prev"):
             self.step(1 if action == "next" else -1)
         elif action == "commit":
             self.commit()
-        elif action != "daemon":
-            command_line.printerr_literal("usage: switcher.py [daemon|next|prev|commit]\n")
-            return 2
-        return 0
+        elif action == "cancel":
+            self.close()
 
     def step(self, direction):
-        if not OPEN_FILE.exists():
+        if not self.showing():
             capture_focused(max_age=1)
             self.items = windows()
             if len(self.items) < 2:
                 return
             self.index = 0
-            if not RELEASED_FILE.exists():
-                self.build()
+            self.build()
         elif not self.items:
             return
         self.index = (self.index + direction) % len(self.items)
-        if RELEASED_FILE.exists():  # a quick tap: no need to show anything
-            return self.commit()
         self.select()
-        if not OPEN_FILE.exists():
-            OPEN_FILE.touch()
+        if not self.showing():
             self.win.present()
 
     def build(self):
@@ -211,7 +225,13 @@ class Switcher(Gtk.Application):
             LayerShell.init_for_window(self.win)
             LayerShell.set_namespace(self.win, "switcher")
             LayerShell.set_layer(self.win, LayerShell.Layer.OVERLAY)
-            LayerShell.set_keyboard_mode(self.win, LayerShell.KeyboardMode.NONE)
+            LayerShell.set_keyboard_mode(self.win, LayerShell.KeyboardMode.EXCLUSIVE)
+            keys = Gtk.EventControllerKey()
+            keys.connect("key-pressed", self.on_key)
+            keys.connect("key-released", self.on_key_released)
+            keys.connect("modifiers", lambda _c, state: self.on_modifiers(state))
+            self.win.add_controller(keys)
+            self.win.connect("notify::is-active", self.on_active)
             self.scroller = Gtk.ScrolledWindow(vscrollbar_policy=Gtk.PolicyType.NEVER,
                                                hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
                                                propagate_natural_width=True, propagate_natural_height=True)
@@ -224,7 +244,10 @@ class Switcher(Gtk.Application):
         while child := self.box.get_first_child():
             self.box.remove(child)
         self.cards = [self.card(client) for client in self.items]
-        for card in self.cards:
+        for i, card in enumerate(self.cards):
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_args, i=i: self.pick(i))
+            card.add_controller(click)
             self.box.append(card)
 
     def card(self, client):
@@ -253,6 +276,38 @@ class Switcher(Gtk.Application):
         card.append(row)
         return card
 
+    def on_modifiers(self, state):
+        if self.showing() and not state & SUPER:
+            self.commit()
+
+    def on_active(self, win, _param):
+        # Super may already be up if the tap was quick; the keyboard state tells us once we have focus.
+        if win.is_active() and self.showing():
+            keyboard = Gdk.Display.get_default().get_default_seat().get_keyboard()
+            self.on_modifiers(keyboard.get_modifier_state())
+
+    def on_key(self, _controller, keyval, _keycode, _state):
+        key = Gdk.keyval_name(keyval)
+        if key == "Escape":
+            self.close()
+        elif key in ("Tab", "Right"):
+            self.step(1)
+        elif key in ("ISO_Left_Tab", "Left"):
+            self.step(-1)
+        elif key in ("Return", "KP_Enter"):
+            self.commit()
+        else:
+            return False
+        return True
+
+    def on_key_released(self, _controller, keyval, _keycode, _state):
+        if Gdk.keyval_name(keyval) in ("Super_L", "Super_R") and self.showing():
+            self.commit()
+
+    def pick(self, index):
+        self.index = index
+        self.commit()
+
     @staticmethod
     def preview(client):
         """The saved picture of a window scaled to fit the card (a big one must not make the card taller)."""
@@ -278,15 +333,18 @@ class Switcher(Gtk.Application):
             adjustment.set_value(left + width - view)
         return GLib.SOURCE_REMOVE
 
-    def commit(self):
-        OPEN_FILE.unlink(missing_ok=True)
+    def close(self):
         if self.win is not None:
             self.win.set_visible(False)
-        if self.items:
-            address = self.items[self.index]["address"]
-            subprocess.run(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})'],
-                           capture_output=True)
         self.items = []
+
+    def commit(self):
+        if not self.showing():
+            return
+        address = self.items[self.index]["address"]
+        self.close()
+        subprocess.run(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})'],
+                       capture_output=True)
 
 
 if __name__ == "__main__":
