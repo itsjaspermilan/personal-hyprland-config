@@ -91,9 +91,12 @@ Read `README.md` first for what everything does. This file collects the gotchas.
   messages and send events, then the window and `messages_tui.py` (in `kitty -o allow_remote_control=yes`, keys via
   `kitty @ send-text`) on a headless output (see Firefox below), with a runtime window rule for their classes.
   Check the real service through its log and counts from the store.
-- One service only (bus name `dev.jasper.messages.Service`): stop the real one (end its PID) before starting a
-  test copy, or the front ends talk to the real one. D-Bus starts the real one again on any front-end call, so
-  test while the fake one is running, and restart the real one afterwards.
+- Test on a private bus, never the session bus: the user's open `messages`/window restarts the real service
+  (D-Bus activation) within seconds of it stopping, the fake one then just hands off to it and exits, and the
+  test shows real texts. Run the fake service and the front end together under `dbus-run-session` with
+  `XDG_DATA_HOME`/`XDG_CACHE_HOME` pointing at empty temp dirs (no activation file, no real store) and
+  `GSETTINGS_BACKEND=memory`; start the front end only after `gdbus wait --session dev.jasper.messages.Service`
+  and checking the owner's PID is the fake one.
 - Outgoing messages are `pending-<n>` entries in the store until the phone lists them as sent; `Outbox` in
   `messages_service.py` keeps them in order per conversation. Pending ones sort after everything the phone lists
   (`messages_core.order_key`), because the phone dates a sent message when it sends it.
