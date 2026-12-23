@@ -26,6 +26,7 @@ from messages_core import (APP_ID, INTERFACE, INTERFACE_XML, OBJECT_PATH, SERVIC
 STORE = Path(GLib.get_user_data_dir()) / APP_ID / "messages.json"
 WINDOW = Path(__file__).resolve().parent / "messages.py"
 NOTIFY_WINDOW_S = 24 * 3600  # only notify about messages younger than this
+FULL_TEXT_WAIT_S = 10  # how long a notification waits for the full text (the listing mangles emoji)
 SEND_TIMEOUT_S = 120  # a message the phone hasn't confirmed or listed as sent by then has failed
 CHECK_AFTER_S = (5, 20, 60)  # look for a pushed message in the phone's sent folder this long after
 PUSH_TRIES = 3  # attempts to hand a message to the phone before it counts as failed
@@ -252,6 +253,8 @@ class Service(Gio.Application):
         self.bus_ids = []
         self.viewers = {}  # D-Bus caller -> conversation it shows in a focused window
         self.requested = set()  # messages whose full text is being fetched
+        self.held = {}  # conversation key -> ids of new messages its notification waits on for their full text
+        self.hold_timers = {}  # conversation key -> the timeout that notifies anyway
         self.changed_queued = False
 
     # D-Bus
@@ -357,6 +360,10 @@ class Service(Gio.Application):
             m["text"], m["partial"] = text, False
             self.store.save_soon()
             self.queue_changed()
+        for key, waiting in list(self.held.items()):
+            waiting.discard(m["id"])
+            if not waiting:
+                self.release(key)
 
     def notify_new(self, new):
         fresh = [m for m in new if m["incoming"] and not m["read"] and m["address"]
@@ -365,10 +372,32 @@ class Service(Gio.Application):
         for m in sorted(fresh, key=order_key):
             by_key.setdefault(conversation_key(m["address"]), []).append(m)
         for key, messages in by_key.items():
-            if key in self.viewers.values():
-                self.mark_read(key)
-                continue
-            conversation = next(c for c in self.store.conversations() if c.key == key)
+            waiting = {m["id"] for m in messages if m.get("partial")}
+            if waiting:  # show the real text, emoji included, rather than the listing's
+                if key not in self.held:
+                    self.hold_timers[key] = GLib.timeout_add_seconds(FULL_TEXT_WAIT_S, self.hold_expired, key)
+                self.held.setdefault(key, set()).update(waiting)
+            elif key not in self.held:
+                self.notify_conversation(key)
+
+    def hold_expired(self, key):
+        self.hold_timers.pop(key, None)
+        self.release(key)
+        return GLib.SOURCE_REMOVE
+
+    def release(self, key):
+        """Notify about a conversation whose new messages have their full text, or waited long enough."""
+        if timer := self.hold_timers.pop(key, None):
+            GLib.source_remove(timer)
+        if self.held.pop(key, None) is not None:
+            self.notify_conversation(key)
+
+    def notify_conversation(self, key):
+        if key in self.viewers.values():
+            self.mark_read(key)
+            return
+        conversation = next((c for c in self.store.conversations() if c.key == key), None)
+        if conversation and conversation.unread():
             n = Gio.Notification.new(conversation.title)
             n.set_body("\n".join(loose(body(m)) for m in conversation.unread()[-3:]))
             n.set_icon(Gio.ThemedIcon.new("chat-message-new-symbolic"))
