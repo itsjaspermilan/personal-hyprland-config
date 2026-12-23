@@ -256,9 +256,9 @@ hl.bind(mainMod .. " + CONTROL + SHIFT + Right",      hl.dsp.window.move({ works
 hl.bind(mainMod .. " + CONTROL + SHIFT + Left",       hl.dsp.window.move({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_up",   hl.dsp.window.move({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_down", hl.dsp.window.move({ workspace = "m+1" }))
-for i = 1, NUM_WPM do
-    local key = i % 10
-    hl.bind(mainMod .. " + SHIFT + " .. digitCode(key), hl.dsp.window.move({ workspace = "m~" .. i }))
+-- Super + Shift + 1..9/0: move the window to workspace N; only creates a new one if N = highest existing + 1
+for i = 1, 10 do
+    hl.bind(mainMod .. " + SHIFT + " .. digitCode(i % 10), hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-move.sh " .. i))
 end
 for i = 1, NUM_WPM do
     local key = i % 10
