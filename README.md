@@ -1,30 +1,51 @@
-# dotfiles
+# personal-hyprland-config
 
-Hyprland setup in Adwaita colours, light or dark (borderless windows with soft shadows, translucent bar whose control icons double as the tabs of a popup control panel, gradient wallpapers), no Noctalia.
+My Hyprland desktop on a ThinkPad T14 (CachyOS, display at 1.25 scale): Adwaita colours in light or dark,
+borderless windows with soft shadows, a translucent ironbar whose control icons are the tabs of a popup control
+panel, a GTK4 app launcher with quick answers (maths, time zones, currency, weather, stocks) and gradient
+wallpapers. Everything follows the GNOME light/dark setting.
 
 ## Packages (Arch / CachyOS)
 
 ```
 sudo pacman -S --needed hyprland uwsm kitty ironbar mako hyprpaper hyprlock hypridle hyprpolkitagent \
-  cliphist playerctl brightnessctl grim slurp swash wl-clipboard imagemagick \
+  cliphist playerctl brightnessctl grim slurp swash wl-clipboard hyprpicker imagemagick \
   python-gobject gtk4 networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
-  ttf-meslo-nerd adw-gtk-theme qt6ct kconfig
+  ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig
 ```
+
+Optional: `fprintd` (fingerprint unlock on the lock screen), `kwallet` and `ksshaskpass` (SSH key unlocked at
+login), and the default apps set at the top of `hyprland.lua` (`dolphin`, `firefox`, `gnome-text-editor`,
+`gnome-calculator`, `btop`).
 
 ## Install
 
 ```
-./install.sh && hyprctl reload
+git clone git@github.com:itsjaspermilan/personal-hyprland-config.git ~/dotfiles
+cd ~/dotfiles && ./install.sh && hyprctl reload
 ```
+
+`install.sh` symlinks the configs into `~/.config` (anything already there is moved to `*.bak-<time>`), generates
+the wallpapers into `~/Pictures/Wallpapers`, sets GTK font hinting for fractional scaling and applies the theme.
+Because the files are symlinks, edits in the repo take effect on the next reload.
 
 ## Layout
 
-- `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+), plus `hypr/scripts/` helpers (`panel.py` is the control panel popup, `launcher.py` the app launcher and clipboard picker (quick answers in `lookups.py`), `osd.sh` changes volume/brightness from the hardware keys and shows the level as a mako popup at the top centre, `theme.sh` switches light/dark and the wallpaper; also screenshot, clipboard, workspace helpers)
-- `ironbar/`: bar config (GTK4, so it renders at the real 1.25 scale); `style.css` is the layout, `light.css`/`dark.css` the colours, `status.sh` feeds the Wi-Fi/Bluetooth/Volume/Power/Session icons
-- `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen off 30 s later
+- `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+)
+- `hypr/scripts/`:
+  - `panel.py`: the control panel popup (Wi-Fi, Bluetooth, Volume, Power profile, Session)
+  - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
+  - `theme.sh`: switches light/dark and the wallpaper
+  - `osd.sh`: volume/brightness keys, with the level shown as a mako popup at the top centre
+  - `clipboard.sh`, `screenshot.sh`, `ws-cycle.sh`, `ws-goto.sh`, `ssh-add-kwallet.sh`: small helpers
+- `ironbar/`: the bar (GTK4, so it renders at the real fractional scale); `style.css` is the layout,
+  `light.css`/`dark.css` the colours, `status.sh` feeds the Wi-Fi/Bluetooth/Volume/Power/Session icons
+- `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
+  off 30 s later
 - `mako/`, `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
 - `qt/`: Adwaita palettes for qt6ct and KDE apps (`kdeglobals` colour groups)
-- `wallpapers/gen_wallpaper.py`: generates the gradient wallpapers, a light and a dark variant of each (no binaries in the repo)
+- `wallpapers/gen_wallpaper.py`: generates the gradient wallpapers, a light and a dark variant of each (no
+  binaries in the repo)
 
 ## Theme
 
@@ -44,7 +65,31 @@ Cycle with Super+Shift+W, the panel's Session tab or `theme.sh wallpaper next|pr
 
 ## Keys (Super = mod)
 
-Space launcher, M control panel (menu), V clipboard, A last notification, L lock, Alt+C session tab, Shift+D light/dark, Shift+W next wallpaper, Print / Super+Print screenshot.
+| Keys | Action |
+| --- | --- |
+| Super+Space | launcher |
+| Super+Return / E / W / T / C | terminal / files / browser / editor / calculator |
+| Super+Q, Super+Escape | close window, kill window |
+| Super+F, Super+D, Super+Alt+Space, Super+J | fullscreen, maximise, float, toggle split |
+| Super+arrows, Super+Shift+arrows | focus, move window |
+| Super+1–9/0, Super+Shift+1–3 | go to workspace N (a new one only right after the last), move window to workspace 1–3 |
+| Super+Tab, Super+Ctrl+Left/Right | next workspace |
+| Super+S, Super+Shift+S | scratchpad, move window to it |
+| Super+M, Super+Alt+C | control panel, its Session tab |
+| Super+V | clipboard history |
+| Super+A | show the last notification again |
+| Super+L | lock |
+| Super+Shift+D, Super+Shift+W | light/dark, next wallpaper |
+| Print, Super+Print | screenshot of a region, of the screen |
+| Super+P | colour picker |
+| Super+Plus/Minus | zoom |
+
+## Bar
+
+Ironbar sits 8px from the screen edges and 8px above the windows, with the same 6px corner radius as the
+windows. Hyprland can't draw shadows on layer surfaces, so the bar draws its own CSS shadow: the 8px gap is
+`#bar`'s margin inside the bar's surface (not ironbar's `[margin]`), which is why `gaps_out` in `hyprland.lua` has
+no top gap. The background is 70% opaque with Hyprland's blur behind it.
 
 ## Launcher
 
