@@ -1,0 +1,81 @@
+# Alt+1..Alt+0 do what F1..F10 do (for keyboards where the F keys need Fn). mc merges this over its own keymap.
+
+[filemanager]
+Help = f1; alt-1
+UserMenu = f2; alt-2
+View = f3; alt-3
+Edit = f4; alt-4
+Copy = f5; alt-5
+Move = f6; alt-6
+MakeDir = f7; alt-7
+Delete = f8; alt-8
+Menu = f9; alt-9
+Quit = f10; alt-0
+
+[dialog]
+Cancel = f10; esc; ctrl-g; alt-0
+Help = f1; alt-1
+
+[menu]
+Help = f1; alt-1
+
+[listbox]
+View = f3; alt-3
+Edit = f4; alt-4
+
+[tree]
+Help = f1; alt-1
+Reread = f2; ctrl-r; alt-2
+Forget = f3; alt-3
+ToggleNavigation = f4; alt-4
+Copy = f5; alt-5
+Move = f6; alt-6
+Delete = f8; delete; alt-8
+
+[help]
+Help = f1; alt-1
+Index = f2; c; alt-2
+Back = f3; left; l; alt-3
+Quit = f10; esc; alt-0
+
+[editor]
+Save = f2; alt-2
+Mark = f3; alt-3
+Copy = f5; alt-5
+Move = f6; alt-6
+Remove = f8; alt-8
+Search = f7; alt-7
+Replace = f4; alt-4
+Quit = f10; esc; alt-0
+Help = f1; alt-1
+Menu = f9; alt-9
+
+[viewer]
+Help = f1; alt-1
+WrapMode = f2; alt-2
+Quit = f3; f10; q; esc; alt-3; alt-0
+HexMode = f4; alt-4
+Goto = f5; alt-5
+Search = f7; alt-7
+MagicMode = f8; alt-8
+NroffMode = f9; alt-9
+
+[viewer:hex]
+Help = f1; alt-1
+HexEditMode = f2; alt-2
+Quit = f3; f10; q; esc; alt-3; alt-0
+HexMode = f4; alt-4
+Goto = f5; alt-5
+Save = f6; alt-6
+Search = f7; alt-7
+MagicMode = f8; alt-8
+NroffMode = f9; alt-9
+
+[diffviewer]
+Save = f2; alt-2
+Edit = f4; alt-4
+Merge = f5; alt-5
+Search = f7; alt-7
+Options = f9; alt-9
+Help = f1; alt-1
+Quit = f10; q; shift-q; esc; alt-0

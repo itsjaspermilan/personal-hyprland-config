@@ -20,6 +20,15 @@ link "$here/kitty/kitty.conf"       ~/.config/kitty/kitty.conf
 link "$here/kitty/light.conf"       ~/.config/kitty/light-theme.auto.conf
 link "$here/kitty/light.conf"       ~/.config/kitty/no-preference-theme.auto.conf
 link "$here/kitty/dark.conf"        ~/.config/kitty/dark-theme.auto.conf
+link "$here/mc/mc.keymap"           ~/.config/mc/mc.keymap
+link "$here/mc/transparent.ini"     ~/.local/share/mc/skins/transparent.ini
+
+# mc rewrites its ini when it saves settings, so it isn't linked. It writes skin=default on its first run, so
+# only that or no skin at all counts as not chosen yet.
+mcini=~/.config/mc/ini
+[ -f "$mcini" ] || printf '[Midnight-Commander]\n' >"$mcini"
+sed -i '/^skin=default$/d' "$mcini"
+grep -q '^skin=' "$mcini" || sed -i '/^\[Midnight-Commander\]/a skin=transparent' "$mcini"
 
 # Firefox's translucent chrome goes into the profile Firefox starts with (installs.ini's Default=). Firefox 147+
 # keeps profiles in ~/.config/mozilla/firefox, older versions in ~/.mozilla/firefox.

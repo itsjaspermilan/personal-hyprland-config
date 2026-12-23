@@ -16,7 +16,7 @@ sudo pacman -S --needed hyprland uwsm kitty ironbar gtk4-layer-shell libnotify h
 
 Optional: `fprintd` (fingerprint unlock on the lock screen), `kwallet` and `ksshaskpass` (SSH key unlocked at
 login), and the default apps set at the top of `hyprland.lua` (`dolphin`, `firefox`, `gnome-text-editor`,
-`gnome-calculator`, `btop`).
+`gnome-calculator`, `btop`, `mc`).
 
 ## Install
 
@@ -49,6 +49,9 @@ next reload.
 - `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
   off 30 s later
 - `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
+- `mc/`: Midnight Commander's `transparent` skin (the default skin with the blue backgrounds swapped for the
+  terminal's own, so kitty's transparency shows through and text follows the light/dark theme) and a keymap
+  that adds Alt+1…Alt+0 for F1…F10 (Esc then a digit works too); `install.sh` selects the skin in `~/.config/mc/ini`
 - `firefox/`: `userChrome.css` (translucent toolbar and tab sidebar) and the `user.js` prefs it needs; `install.sh`
   links both into the default Firefox profile
 - `qt/`: Adwaita palettes for qt6ct and KDE apps (`kdeglobals` colour groups)
