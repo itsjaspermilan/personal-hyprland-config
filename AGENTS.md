@@ -1,0 +1,83 @@
+# Notes for AI agents
+
+Read `README.md` first for what everything does. This file collects the gotchas.
+
+## Working in this repo
+
+- `install.sh` symlinks the files into `~/.config`, so editing the repo edits the live config. Don't write
+  generated or per-machine files into the repo (runtime state goes in `$XDG_RUNTIME_DIR` or `~/.cache`).
+- Keep it a clean repo: small focused commits pushed to `main`, comments only where something isn't obvious, and
+  `README.md` kept in step with behaviour (keys table, layout, theme, launcher, bar).
+- No binaries: wallpapers come from `wallpapers/gen_wallpaper.py` (pure Python at 1/4 size, upscaled with
+  ImageMagick; numpy isn't installed).
+- Check shell scripts with `sh -n`, and Python with `python3 -m py_compile`. Remove `__pycache__` afterwards.
+
+## Hyprland (0.57, Lua config)
+
+- Reload with `hyprctl reload`, then `hyprctl configerrors` (empty output = fine).
+- `hyprctl eval '<lua>'` runs in the config's Lua state, so globals such as `set_theme()` and `THEMES` are
+  reachable. It's also the quickest way to probe whether an option or rule field exists (unknown fields error out).
+  Reload afterwards to drop probes.
+- Lua option names: `decoration.shadow.{range,render_power,offset,color,color_inactive}`, `misc.background_color`,
+  `group.groupbar.text_color_inactive`. `gaps_out` takes `{ top, right, bottom, left }`.
+- Window rules support `rounding`, `opacity = "1.0 override"` and `animation = "popin 100%"` (a plain fade). Layer
+  rules have no shadow option, so the bar draws its own CSS shadow (see README "Bar").
+- The global `active_opacity` is 0.95; popups (panel, launcher) override it to 1.0.
+- Never kill or search for processes by pattern (`pgrep -f` and friends) from an agent shell: it can match the
+  agent's own shell. Use `pidof` and kill specific PIDs. Some agent sandboxes also reject `kill $var` written
+  inline. Put such commands in a script file and run that.
+- Start long-lived programs through Hyprland so they aren't tied to the agent's shell:
+  `hyprctl dispatch 'hl.dsp.exec_cmd("...")'`.
+- Send keys to a window:
+  `hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "", key = "Right", window = "class:^dev.jasper.panel$" })'`.
+  Characters that need Shift (e.g. `*`) don't arrive with `mods = ""`; use keypad keysyms like `KP_Multiply`.
+
+## Theme
+
+- The GNOME `color-scheme` gsetting is the source of truth; `hypr/scripts/theme.sh` applies it everywhere.
+- GTK 4.24's CssProvider has a `prefers-color-scheme` property that apps must bind themselves. The panel and
+  launcher bind it to `gtk-interface-color-scheme`; ironbar doesn't, so `@media (prefers-color-scheme)` never
+  applies there. Instead ironbar runs with `-t $XDG_RUNTIME_DIR/ironbar-theme.css`, a one-line `@import` of
+  `light.css` or `dark.css` that `theme.sh` rewrites; ironbar reloads it live (no restart).
+- The wallpaper choice is stored only in the `~/.config/hypr/wallpaper.png` symlink target
+  (`<name>-<scheme>.png`).
+- Qt apps only pick up palette changes when restarted.
+
+## Ironbar
+
+- Use CSS sizes in multiples of 0.8px at the 1.25 scale, so they land on whole physical pixels. Icon sizes that
+  are multiples of 4 do too (12 → 15 physical px).
+- Avoid `/*` inside CSS comments: ironbar refuses to start.
+- If you change `config.toml`, restart ironbar fully: kill it, wait until `pidof ironbar` is empty, then start it
+  through `hyprctl dispatch` with the `-t` path above.
+- The control icons are driven by `ironbar/status.sh watch <tab>` (one watcher per icon, 5 in total; more means a
+  leak).
+
+## Panel and launcher (GTK4, python-gobject)
+
+- Both close when they lose focus. Starting them again while open closes them (the panel only does this when you
+  open the same tab again). In tests, check no instance is left over before starting a new one, or the second
+  start just closes the first.
+- The launcher's online lookups (`lookups.py`) call Open-Meteo, Frankfurter (`api.frankfurter.dev`; the old
+  `.app` domain redirects) and Yahoo's chart/search endpoints (needs a User-Agent). Test them headlessly:
+  `python3 -c 'import lookups as L; r = L.lookup("100 usd to cad"); print(r.fetch().title)'` from `hypr/scripts`.
+- Testing a weather lookup saves the place to `~/.cache/dev.jasper.launcher/weather-place.json`, and launching
+  apps records them in `history.json` there. Delete test entries afterwards.
+- Testing "Enter copies" overwrites the user's clipboard and adds to cliphist. Save and restore it, starting
+  `wl-copy` through `hyprctl dispatch` so it outlives the shell, and remove the test entry with `cliphist delete`.
+
+## Screenshots and measuring
+
+- `grim -g "x,y wxh"` uses logical coordinates: the laptop screen is 1536x960 logical at scale 1.25 (1920x1200
+  physical). The bar spans y 10–40 in physical pixels.
+- grim and ImageMagick output files can appear 1–3 s late in the agent sandbox. Use fresh filenames and wait
+  for the file before viewing it.
+- Pixel-measure with `magick img.png -crop ... -threshold 60% txt:-` and parse the white pixels.
+- Screenshots of the whole screen can show the user's private windows (mail, chats). Crop to the area under test.
+
+## Don't
+
+- Don't lock the screen for tests. The fingerprint reader can unlock it unexpectedly, and it interrupts the user.
+- Don't run `sudo` (it needs a password). Package installs and removals are the user's job; tell them the
+  command.
+- Don't put secrets in the repo.
