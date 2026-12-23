@@ -9,6 +9,7 @@
 import contextlib
 import ctypes
 import curses
+import functools
 import json
 import locale
 import os
@@ -42,12 +43,15 @@ _libc.wcwidth.argtypes = [ctypes.c_wchar]
 _libc.wcwidth.restype = ctypes.c_int
 
 
+@functools.lru_cache(maxsize=4096)
 def cells(ch):
     return max(_libc.wcwidth(ch), 0)
 
 
 def width(text):
-    return sum(cells(c) for c in text)
+    if text.isascii() and text.isprintable():
+        return len(text)
+    return sum(map(cells, text))
 
 
 def fit(text, room):
@@ -67,10 +71,11 @@ def printable(text):
 def wrap(text, room):
     lines = []
     for paragraph in printable(text).split("\n"):
-        line = ""
+        line, used = "", 0
         for token in re.findall(r"\S+|\s+", paragraph):
-            if width(line + token) <= room:
-                line += token
+            size = width(token)
+            if used + size <= room:
+                line, used = line + token, used + size
                 continue
             if line.strip():
                 lines.append(line.rstrip())
@@ -79,6 +84,7 @@ def wrap(text, room):
                 part = fit(line, room) or line[0]
                 lines.append(part)
                 line = line[len(part):]
+            used = width(line)
         lines.append(line.rstrip())
     return lines
 
@@ -93,6 +99,8 @@ class Tui:
         self.settings = Gio.Settings.new("org.gnome.desktop.interface") if schema and schema.has_key("accent-color") \
             else None
         self.data = {"state": "disconnected", "phone": None, "messages": []}
+        self.version = 0  # counts snapshots, for lines_cache
+        self.lines_cache = (None, [])
         self.conversations = []
         self.current = None  # key of the shown conversation
         self.draft_address = None  # a new number without a conversation yet
@@ -131,6 +139,7 @@ class Tui:
         data, error = self.client.snapshot()
         if data:
             self.data = data
+            self.version += 1
             self.conversations = group(data["messages"])
             if self.current is None and self.conversations and not self.draft_address:
                 self.current = self.conversations[0].key
@@ -249,7 +258,14 @@ class Tui:
             y += per
 
     def thread_lines(self, room):
-        """(indent, text, attr) for every line of the shown conversation, oldest first."""
+        """(indent, text, attr) for every line of the shown conversation, oldest first. Wrapping a long
+        conversation is slow, so the lines are kept until the messages, the width or the connection change."""
+        key = (self.version, self.current, room, self.connected())
+        if self.lines_cache[0] != key:
+            self.lines_cache = (key, self.layout_thread(room))
+        return self.lines_cache[1]
+
+    def layout_thread(self, room):
         c = self.conversation()
         if not c:
             return []
