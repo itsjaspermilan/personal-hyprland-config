@@ -135,7 +135,7 @@ hl.config({
     },
     decoration = {
         dim_inactive = true,
-        dim_strength = 0.2,
+        dim_strength = 0.3,
         dim_special = 0.3,
         rounding = 6,
         border_part_of_window = false,
