@@ -1,19 +1,13 @@
 #!/usr/bin/env python3
-"""Messages: the phone's SMS on the laptop, read and sent over Bluetooth (bt_map.py does the talking).
+"""Messages: the phone's SMS on the laptop, in a window. The Messages service (messages_service.py) talks to the
+phone, keeps the history and sends notifications; this is one front end for it, the terminal version
+(messages_tui.py) another. messages.py --open <conversation> opens the window on that conversation.
 
-Runs in the background from login (--background) so new texts pop up as notifications; starting it again,
-or clicking a notification, opens the window. Closing the window only hides it. Messages are kept in
-~/.local/share/dev.jasper.messages/messages.json (readable only by the user), so the history is there while the
-phone is away; sending needs the phone in range.
-
-Needs python-gobject, gtk4, libadwaita and bluez (obexd), and the phone paired with "Text messages" allowed.
+Needs python-gobject, gtk4 and libadwaita.
 """
 import json
-import os
-import re
 import sys
-import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 import gi
@@ -22,20 +16,23 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-import bt_map  # noqa: E402
+import emoji_codes  # noqa: E402
+from messages_core import (APP_ID, Client, body, clean_number, conversation_key, day_title,  # noqa: E402
+                           format_number, group, loose, short_time, show_time, status_label, write_private)
 
-APP_ID = "dev.jasper.messages"
-STORE = Path(GLib.get_user_data_dir()) / APP_ID / "messages.json"
-NOTIFY_WINDOW_S = 24 * 3600  # only notify about messages younger than this
-SEND_TIMEOUT_S = 120  # a sent message that never shows up in the phone's sent folder is marked as failed
+WINDOW_STATE = Path(GLib.get_user_cache_dir()) / APP_ID / "window.json"
+SIDEBAR_WIDTH = 320
 
 CSS = """
 .bubble { border-radius: 16px; padding: 7px 12px; }
-.bubble.in { background: alpha(currentColor, 0.08); }
+.bubble.in { background: alpha(currentColor, 0.1); }
 .bubble.out { background: var(--accent-bg-color); color: var(--accent-fg-color); }
-.bubble.out.pending { opacity: 0.6; }
+.bubble.out.queued, .bubble.out.sending { opacity: 0.6; }
 .bubble.out.failed { background: var(--error-bg-color); color: var(--error-fg-color); }
 .meta { font-size: 0.8em; opacity: 0.55; margin: 0 6px 6px 6px; }
+.meta-actions { margin: 0 0 6px 0; }
+.meta-actions .meta { margin: 0 6px; }
+.meta-actions button { font-size: 0.8em; min-height: 20px; padding: 0 8px; }
 .day { font-size: 0.85em; font-weight: bold; opacity: 0.55; margin: 12px 0 6px 0; }
 .thread { padding: 12px 18px; }
 .composer { padding: 6px 12px 12px 12px; }
@@ -44,132 +41,26 @@ CSS = """
 .conversation .snippet, .conversation .when { opacity: 0.6; }
 .conversation .when { font-size: 0.85em; }
 .unread-dot { background: var(--accent-bg-color); border-radius: 4px; min-width: 8px; min-height: 8px; }
+.emoji-row { padding: 4px 8px; }
+.emoji-row .emoji { font-size: 1.3em; }
+.emoji-row .code { opacity: 0.7; }
+
+/* See-through like Firefox: Hyprland blurs what is behind, more opaque when the window isn't focused */
+window.messages {
+  --window-bg-color: rgba(250, 250, 251, 0.6);
+  --view-bg-color: transparent;
+  --headerbar-bg-color: transparent;
+  --headerbar-backdrop-color: transparent;
+  --headerbar-shade-color: rgba(0, 0, 0, 0.06);
+}
+window.messages:backdrop { --window-bg-color: rgba(250, 250, 251, 0.78); }
+window.messages .side { background: rgba(255, 255, 255, 0.3); }
+@media (prefers-color-scheme: dark) {
+  window.messages { --window-bg-color: rgba(34, 34, 38, 0.62); --headerbar-shade-color: rgba(0, 0, 0, 0.2); }
+  window.messages:backdrop { --window-bg-color: rgba(34, 34, 38, 0.82); }
+  window.messages .side { background: rgba(0, 0, 0, 0.14); }
+}
 """
-
-
-def conversation_key(address):
-    """Group messages by the other phone number: the last 10 digits, so +1 647… and 647… match."""
-    digits = re.sub(r"\D", "", address)
-    return digits[-10:] if len(digits) >= 10 else (digits or address.strip().lower())
-
-
-def format_number(address):
-    digits = re.sub(r"\D", "", address)
-    if len(digits) == 11 and digits[0] == "1":
-        return f"+1 {digits[1:4]}-{digits[4:7]}-{digits[7:]}"
-    if len(digits) == 10:
-        return f"{digits[:3]}-{digits[3:6]}-{digits[6:]}"
-    return address
-
-
-def short_time(seconds):
-    moment = datetime.fromtimestamp(seconds)
-    age = date.today() - moment.date()
-    if age.days == 0:
-        return moment.strftime("%H:%M")
-    if age.days == 1:
-        return "Yesterday"
-    if age.days < 7:
-        return moment.strftime("%a")
-    return moment.strftime("%b %-d") if moment.year == date.today().year else moment.strftime("%b %-d, %Y")
-
-
-def day_title(day):
-    age = (date.today() - day).days
-    if age == 0:
-        return "Today"
-    if age == 1:
-        return "Yesterday"
-    return day.strftime("%A, %B %-d") + ("" if day.year == date.today().year else day.strftime(", %Y"))
-
-
-def loose(text):
-    return re.sub(r"\s+", " ", text).strip()
-
-
-class Conversation:
-    def __init__(self, key):
-        self.key = key
-        self.messages = []
-        self.address = ""
-        self.name = ""
-
-    @property
-    def title(self):
-        return self.name or format_number(self.address)
-
-    @property
-    def last(self):
-        return self.messages[-1] if self.messages else None
-
-    def unread(self):
-        return [m for m in self.messages if m["incoming"] and not m["read"]]
-
-
-class Store:
-    """Every message seen, by its MAP handle, plus messages being sent (not saved)."""
-
-    def __init__(self):
-        self.messages = {}
-        self.pending = []
-        self.save_timer = 0
-        try:
-            self.messages = {m["id"]: m for m in json.loads(STORE.read_text())["messages"]}
-        except (OSError, ValueError, KeyError):
-            pass
-
-    def save_soon(self):
-        if not self.save_timer:
-            self.save_timer = GLib.timeout_add_seconds(2, self.save)
-
-    def save(self):
-        self.save_timer = 0
-        STORE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        tmp = STORE.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump({"messages": list(self.messages.values())}, f)
-        tmp.replace(STORE)
-        return GLib.SOURCE_REMOVE
-
-    @property
-    def newest(self):
-        return max((m["time"] for m in self.messages.values()), default=None)
-
-    def merge(self, found):
-        """Add or update listed messages; returns the ones not seen before."""
-        new = []
-        for m in found:
-            old = self.messages.get(m["id"])
-            if old:
-                old["read"] = old["read"] or m["read"]
-                old["name"] = m["name"] or old["name"]
-                continue
-            self.messages[m["id"]] = m
-            new.append(m)
-            if not m["incoming"]:  # the phone has sent a message we queued
-                for p in self.pending:
-                    # The listed text can differ slightly (emoji, line breaks), so a sent message in the same
-                    # conversation from after we queued one counts too; the clocks may be a minute apart.
-                    if conversation_key(p["address"]) == conversation_key(m["address"]) \
-                            and (loose(p["text"]) == loose(m["text"]) or m["time"] >= p["time"] - 60):
-                        self.pending.remove(p)
-                        break
-        if found:
-            self.save_soon()
-        return new
-
-    def conversations(self):
-        by_key = {}
-        for m in sorted(list(self.messages.values()) + self.pending, key=lambda m: m["time"]):
-            if not m["address"]:
-                continue
-            c = by_key.setdefault(conversation_key(m["address"]), Conversation(conversation_key(m["address"])))
-            c.messages.append(m)
-            c.address = m["address"]
-            if m["name"] and conversation_key(m["name"]) != c.key:
-                c.name = m["name"]
-        return sorted(by_key.values(), key=lambda c: c.last["time"], reverse=True)
 
 
 class ConversationRow(Gtk.ListBoxRow):
@@ -184,11 +75,11 @@ class ConversationRow(Gtk.ListBoxRow):
                         margin_end=6)
         name = Gtk.Label(label=conversation.title, xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         name.add_css_class("name")
-        when = Gtk.Label(label=short_time(conversation.last["time"]), xalign=1)
-        when.add_css_class("when")
         last = conversation.last
-        text = loose(last["text"]) or ("Picture message" if last.get("mms") else "")
-        snippet = Gtk.Label(label=("You: " if not last["incoming"] else "") + text, xalign=0, hexpand=True,
+        when = Gtk.Label(label=short_time(last["time"]), xalign=1)
+        when.add_css_class("when")
+        prefix = "" if last["incoming"] else ("Not sent: " if last.get("status") == "failed" else "You: ")
+        snippet = Gtk.Label(label=prefix + loose(body(last)), xalign=0, hexpand=True,
                             ellipsize=Pango.EllipsizeMode.END, single_line_mode=True)
         snippet.add_css_class("snippet")
         dot = Gtk.Box(valign=Gtk.Align.CENTER, halign=Gtk.Align.END, visible=unread)
@@ -200,21 +91,144 @@ class ConversationRow(Gtk.ListBoxRow):
         self.set_child(grid)
 
 
+class EmojiRow(Gtk.ListBoxRow):
+    def __init__(self, code, emoji):
+        super().__init__()
+        self.emoji = emoji
+        self.add_css_class("emoji-row")
+        box = Gtk.Box(spacing=10, margin_start=4, margin_end=4)
+        glyph = Gtk.Label(label=emoji)
+        glyph.add_css_class("emoji")
+        name = Gtk.Label(label=f":{code}:", xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        name.add_css_class("code")
+        box.append(glyph)
+        box.append(name)
+        self.set_child(box)
+
+
+class Composer(Gtk.Box):
+    """The text field and send button. :code: turns into its emoji as the second colon is typed, and from
+    two letters on a list of matches opens above (Up/Down to choose, Tab or Enter to take, Esc to close)."""
+
+    def __init__(self, send):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.add_css_class("composer")
+        self.on_send = send
+        self.dismissed = None  # the code Esc closed the list for
+        self.entry = Gtk.Entry(placeholder_text="Text message  (:emoji: works)", hexpand=True)
+        self.entry.connect("activate", lambda _e: self.send())
+        self.entry.connect("changed", lambda _e: self.changed())
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_key)
+        self.entry.add_controller(keys)
+        self.button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Send", valign=Gtk.Align.CENTER)
+        self.button.add_css_class("suggested-action")
+        self.button.add_css_class("circular")
+        self.button.connect("clicked", lambda _b: self.send())
+        self.button.set_sensitive(False)
+
+        self.matches = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, can_focus=False)
+        self.matches.add_css_class("boxed-list")
+        self.matches.connect("row-activated", lambda _l, row: self.pick(row.emoji))
+        self.revealer = Gtk.Revealer(child=self.matches, transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
+                                     transition_duration=120, margin_bottom=6)
+        row = Gtk.Box(spacing=8)
+        row.append(self.entry)
+        row.append(self.button)
+        self.append(self.revealer)
+        self.append(row)
+
+    def text(self):
+        return self.entry.get_text()
+
+    def clear(self):
+        self.entry.set_text("")
+
+    def send(self):
+        if self.revealer.get_reveal_child() and (row := self.matches.get_selected_row()):
+            self.pick(row.emoji)
+            return
+        text = emoji_codes.replace_codes(self.entry.get_text().strip())
+        if text and self.on_send(text):
+            self.clear()
+
+    def changed(self):
+        self.button.set_sensitive(bool(self.entry.get_text().strip()))
+        GLib.idle_add(self.update_matches)  # the cursor moves after "changed"
+
+    def before_cursor(self):
+        return self.entry.get_text()[:self.entry.get_position()]
+
+    def update_matches(self):
+        before = self.before_cursor()
+        if done := emoji_codes.finished(before):
+            self.replace(done[0], done[1])
+            return GLib.SOURCE_REMOVE
+        query = emoji_codes.typing(before)
+        found = emoji_codes.complete(query) if query and query != self.dismissed else []
+        if query != self.dismissed:
+            self.dismissed = None
+        while row := self.matches.get_row_at_index(0):
+            self.matches.remove(row)
+        for code, emoji in found:
+            self.matches.append(EmojiRow(code, emoji))
+        if found:
+            self.matches.select_row(self.matches.get_row_at_index(0))
+        self.revealer.set_reveal_child(bool(found))
+        return GLib.SOURCE_REMOVE
+
+    def replace(self, start, emoji):
+        """Put emoji in place of the :code being typed (from start up to the cursor)."""
+        end = self.entry.get_position()
+        self.entry.delete_text(start, end)
+        self.entry.insert_text(emoji, start)
+        self.entry.set_position(start + len(emoji))
+        self.revealer.set_reveal_child(False)
+
+    def pick(self, emoji):
+        before = self.before_cursor()
+        self.replace(len(before) - len(emoji_codes.typing(before) or "") - 1, emoji)
+
+    def on_key(self, _controller, keyval, _code, _state):
+        if not self.revealer.get_reveal_child():
+            return False
+        row = self.matches.get_selected_row()
+        index = row.get_index() if row else -1
+        if keyval in (Gdk.KEY_Up, Gdk.KEY_Down):
+            step = -1 if keyval == Gdk.KEY_Up else 1
+            if target := self.matches.get_row_at_index(index + step):
+                self.matches.select_row(target)
+            return True
+        if keyval in (Gdk.KEY_Tab, Gdk.KEY_Return, Gdk.KEY_KP_Enter) and row:
+            self.pick(row.emoji)
+            return True
+        if keyval == Gdk.KEY_Escape:
+            self.dismissed = emoji_codes.typing(self.before_cursor())
+            self.revealer.set_reveal_child(False)
+            return True
+        return False
+
+
 class Window(Adw.ApplicationWindow):
+    """Conversations on the left (drag the divider to resize; it is remembered), the open one on the right.
+    Narrower than 600sp, only one of the two shows at a time."""
+
     def __init__(self, app):
-        super().__init__(application=app, title="Messages", default_width=960, default_height=680,
-                         hide_on_close=True)
+        super().__init__(application=app, title="Messages", default_width=960, default_height=680)
+        self.add_css_class("messages")
         self.app = app
         self.current = None  # key of the open conversation
         self.shown = None  # (key, number of messages) last drawn, to keep the scroll position on redraws
         self.draft_address = None  # number typed into "New message" that has no conversation yet
+        self.narrow = False
+        self.save_timer = 0
 
         # Sidebar: conversations
         self.status = Adw.WindowTitle(title="Messages")
-        side_header = Adw.HeaderBar(title_widget=self.status)
+        self.side_header = Adw.HeaderBar(title_widget=self.status, show_end_title_buttons=False)
         new_button = Gtk.Button(icon_name="document-edit-symbolic", tooltip_text="New message (Ctrl+N)")
         new_button.connect("clicked", lambda _b: self.ask_number())
-        side_header.pack_start(new_button)
+        self.side_header.pack_start(new_button)
         self.banner = Adw.Banner()
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.list.add_css_class("navigation-sidebar")
@@ -224,44 +238,41 @@ class Window(Adw.ApplicationWindow):
                                                      hscrollbar_policy=Gtk.PolicyType.NEVER), "list")
         self.list_stack.add_named(Adw.StatusPage(icon_name="chat-message-new-symbolic", title="No Messages",
                                                  description="Texts from your phone show up here"), "empty")
-        side = Adw.ToolbarView(content=self.list_stack)
-        side.add_top_bar(side_header)
-        side.add_top_bar(self.banner)
+        self.side = Adw.ToolbarView(content=self.list_stack, width_request=220)
+        self.side.add_css_class("side")
+        self.side.add_top_bar(self.side_header)
+        self.side.add_top_bar(self.banner)
 
         # Content: one conversation
         self.thread_title = Adw.WindowTitle()
-        content_header = Adw.HeaderBar(title_widget=self.thread_title)
+        self.content_header = Adw.HeaderBar(title_widget=self.thread_title, show_start_title_buttons=False)
+        self.back_button = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back", visible=False)
+        self.back_button.connect("clicked", lambda _b: self.close_thread())
+        self.content_header.pack_start(self.back_button)
         self.thread = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.thread.add_css_class("thread")
         self.scroller = Gtk.ScrolledWindow(child=Adw.Clamp(child=self.thread, maximum_size=760), vexpand=True,
                                            hscrollbar_policy=Gtk.PolicyType.NEVER)
-        self.entry = Gtk.Entry(placeholder_text="Text message", hexpand=True)
-        self.entry.connect("activate", lambda _e: self.send())
-        self.entry.connect("changed", lambda _e: self.update_send())
-        self.send_button = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Send", valign=Gtk.Align.CENTER)
-        self.send_button.add_css_class("suggested-action")
-        self.send_button.add_css_class("circular")
-        self.send_button.connect("clicked", lambda _b: self.send())
-        composer = Gtk.Box(spacing=8)
-        composer.add_css_class("composer")
-        composer.append(self.entry)
-        composer.append(self.send_button)
+        self.composer = Composer(self.send)
         thread_view = Adw.ToolbarView(content=self.scroller)
-        thread_view.add_top_bar(content_header)
-        thread_view.add_bottom_bar(Adw.Clamp(child=composer, maximum_size=760))
+        thread_view.add_top_bar(self.content_header)
+        thread_view.add_bottom_bar(Adw.Clamp(child=self.composer, maximum_size=760))
+        self.nothing_header = Adw.HeaderBar(show_title=False, show_start_title_buttons=False)
         nothing = Adw.ToolbarView(content=Adw.StatusPage(icon_name="chat-message-new-symbolic",
                                                          title="No Conversation Selected"))
-        nothing.add_top_bar(Adw.HeaderBar(show_title=False))
-        self.content_stack = Gtk.Stack()
+        nothing.add_top_bar(self.nothing_header)
+        self.content_stack = Gtk.Stack(width_request=300)
         self.content_stack.add_named(nothing, "none")
         self.content_stack.add_named(thread_view, "thread")
 
-        self.split = Adw.NavigationSplitView(
-            sidebar=Adw.NavigationPage(child=side, title="Messages"),
-            content=Adw.NavigationPage(child=self.content_stack, title="Conversation"))
-        self.set_content(self.split)
+        self.paned = Gtk.Paned(start_child=self.side, end_child=self.content_stack, resize_start_child=False,
+                               shrink_start_child=False, shrink_end_child=False,
+                               position=self.load_state().get("sidebar", SIDEBAR_WIDTH))
+        self.paned.connect("notify::position", lambda *_: self.save_state_soon())
+        self.set_content(self.paned)
         breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 600sp"))
-        breakpoint.add_setter(self.split, "collapsed", True)
+        breakpoint.connect("apply", lambda _b: self.set_narrow(True))
+        breakpoint.connect("unapply", lambda _b: self.set_narrow(False))
         self.add_breakpoint(breakpoint)
 
         keys = Gtk.ShortcutController()
@@ -271,32 +282,68 @@ class Window(Adw.ApplicationWindow):
                                            Gtk.CallbackAction.new(lambda *_: self.close() or True)))
         self.add_controller(keys)
         self.connect("notify::is-active", lambda *_: self.mark_read())
+        self.banner.connect("button-clicked", lambda _b: self.app.start_service())
         self.update_status()
         self.refresh()
+        self.layout()
+
+    # Layout
+
+    def load_state(self):
+        try:
+            return json.loads(WINDOW_STATE.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def save_state_soon(self):
+        if not self.narrow and not self.save_timer:
+            self.save_timer = GLib.timeout_add(500, self.save_state)
+
+    def save_state(self):
+        self.save_timer = 0
+        write_private(WINDOW_STATE, {"sidebar": self.paned.get_position()})
+        return GLib.SOURCE_REMOVE
+
+    def set_narrow(self, narrow):
+        self.narrow = narrow
+        self.layout()
+
+    def layout(self):
+        """Wide: both panes. Narrow: the list, or the open conversation with a back button."""
+        open_ = self.current is not None
+        self.side.set_visible(not self.narrow or not open_)
+        self.content_stack.set_visible(not self.narrow or open_)
+        self.back_button.set_visible(self.narrow)
+        self.side_header.set_show_end_title_buttons(self.narrow)
+        self.content_header.set_show_start_title_buttons(self.narrow)
+
+    def close_thread(self):
+        self.current = self.draft_address = None
+        self.list.unselect_all()
+        self.refresh()
+        self.layout()
+        self.mark_read()
 
     # Updating
 
     def update_status(self):
-        map_ = self.app.map
-        phone = map_.phone[2] if map_.phone else "Phone"
+        state = self.app.data["state"]
+        phone = self.app.data.get("phone") or "Phone"
         subtitle, banner = {
-            bt_map.CONNECTED: (phone, None),
-            bt_map.CONNECTING: (f"Connecting to {phone}…", None),
-            bt_map.DISCONNECTED: (f"{phone} not connected", f"{phone} is out of range or Bluetooth is off"),
-            bt_map.UNPAIRED: ("No phone", "Pair your phone in Bluetooth settings and allow Text messages"),
-        }[map_.state]
+            "connected": (phone, None),
+            "connecting": (f"Connecting to {phone}…", None),
+            "unpaired": ("No phone", "Pair your phone in Bluetooth settings and allow Text messages"),
+            "gone": ("Not running", "The Messages service isn't running"),
+        }.get(state, (f"{phone} not connected", f"{phone} is out of range or Bluetooth is off"))
         self.status.set_subtitle(subtitle)
         self.banner.set_title(banner or "")
+        self.banner.set_button_label("Start" if state == "gone" else None)
         self.banner.set_revealed(banner is not None)
-        self.update_send()
-
-    def update_send(self):
-        connected = self.app.map.state == bt_map.CONNECTED
-        self.send_button.set_sensitive(connected and bool(self.entry.get_text().strip()))
-        self.send_button.set_tooltip_text("Send" if connected else "Phone not connected")
+        connected = state == "connected"
+        self.composer.button.set_tooltip_text("Send" if connected else "Send when the phone is back")
 
     def refresh(self):
-        conversations = self.app.store.conversations()
+        conversations = self.app.conversations
         while row := self.list.get_row_at_index(0):
             self.list.remove(row)
         for c in conversations:
@@ -307,20 +354,23 @@ class Window(Adw.ApplicationWindow):
         self.list_stack.set_visible_child_name("list" if conversations else "empty")
         if self.current:
             self.show_thread(next((c for c in conversations if c.key == self.current), None))
+        else:
+            self.content_stack.set_visible_child_name("none")
 
     def open(self, key, address=None):
         self.current = key
         self.draft_address = address
-        self.entry.set_text("")
+        self.composer.clear()
         self.refresh()
-        self.split.set_show_content(True)
-        self.entry.grab_focus()
+        self.layout()
+        self.composer.entry.grab_focus()
         self.mark_read()
 
     def show_thread(self, conversation):
         if conversation is None and not self.draft_address:
             self.current = None
             self.content_stack.set_visible_child_name("none")
+            self.layout()
             return
         if conversation:
             self.draft_address = None
@@ -329,11 +379,12 @@ class Window(Adw.ApplicationWindow):
         title = conversation.title if conversation else format_number(address)
         self.thread_title.set_title(title)
         self.thread_title.set_subtitle(format_number(address) if title != format_number(address) else "")
-        self.split.get_content().set_title(title)
 
         while child := self.thread.get_first_child():
             self.thread.remove(child)
         messages = conversation.messages if conversation else []
+        delivered = conversation.last_delivered() if conversation else None
+        connected = self.app.data["state"] == "connected"
         for i, m in enumerate(messages):
             day = date.fromtimestamp(m["time"])
             if i == 0 or day != date.fromtimestamp(messages[i - 1]["time"]):
@@ -342,14 +393,11 @@ class Window(Adw.ApplicationWindow):
                 self.thread.append(label)
             self.thread.append(self.bubble(m))
             following = messages[i + 1] if i + 1 < len(messages) else None
-            status = m.get("status")
-            if status or not following or following["incoming"] != m["incoming"] \
-                    or following["time"] - m["time"] > 600:
-                text = {"sending": "Sending…", "failed": "Not sent"}.get(status) \
-                    or datetime.fromtimestamp(m["time"]).strftime("%H:%M")
-                meta = Gtk.Label(label=text, halign=Gtk.Align.START if m["incoming"] else Gtk.Align.END)
-                meta.add_css_class("meta")
-                self.thread.append(meta)
+            status = status_label(m, connected)
+            if status or m is delivered or show_time(m, following):
+                clock = datetime.fromtimestamp(m["time"]).strftime("%H:%M")
+                text = status or (f"Delivered · {clock}" if m is delivered else clock)
+                self.thread.append(self.meta(m, text))
         shown, self.shown = self.shown, (self.current, len(messages))
         if shown != self.shown:  # another conversation or a new message
             GLib.idle_add(self.scroll_to_end)
@@ -372,25 +420,43 @@ class Window(Adw.ApplicationWindow):
             label.set_margin_start(80)
         return label
 
+    def meta(self, m, text):
+        label = Gtk.Label(label=text, halign=Gtk.Align.START if m["incoming"] else Gtk.Align.END)
+        label.add_css_class("meta")
+        if m.get("status") not in ("queued", "failed"):
+            return label
+        label.set_valign(Gtk.Align.CENTER)
+        box = Gtk.Box(spacing=2, halign=Gtk.Align.END)
+        box.add_css_class("meta-actions")
+        actions = (("Retry", lambda mid: self.app.call("Retry", "(s)", mid)),
+                   ("Delete", lambda mid: self.app.call("Delete", "(s)", mid)))
+        for name, action in actions if m["status"] == "failed" else actions[1:]:
+            button = Gtk.Button(label=name, valign=Gtk.Align.CENTER)
+            button.add_css_class("flat")
+            button.connect("clicked", lambda _b, action=action: action(m["id"]))
+            box.append(button)
+        box.append(label)
+        return box
+
     def scroll_to_end(self):
         adjustment = self.scroller.get_vadjustment()
         adjustment.set_value(adjustment.get_upper())
         return GLib.SOURCE_REMOVE
 
     def mark_read(self):
-        if self.is_active() and self.current and self.get_visible():
-            self.app.mark_read(self.current)
+        """Tell the service what is in view: read now, and no notifications for it while it is."""
+        viewing = self.current if self.is_active() and self.get_visible() else None
+        self.app.viewing(viewing or "")
+        if viewing:
+            self.app.mark_read(viewing)
 
     # Sending
 
-    def send(self):
-        text = self.entry.get_text().strip()
-        if not text or not self.current or self.app.map.state != bt_map.CONNECTED:
-            return
-        conversation = next((c for c in self.app.store.conversations() if c.key == self.current), None)
-        address = conversation.address if conversation else self.draft_address
-        self.entry.set_text("")
-        self.app.send(address, text)
+    def send(self, text):
+        if not self.current:
+            return False
+        conversation = next((c for c in self.app.conversations if c.key == self.current), None)
+        return self.app.call("Send", "(ss)", conversation.address if conversation else self.draft_address, text)
 
     def ask_number(self):
         entry = Gtk.Entry(placeholder_text="Phone number", input_purpose=Gtk.InputPurpose.PHONE,
@@ -402,8 +468,8 @@ class Window(Adw.ApplicationWindow):
         dialog.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
 
         def chosen(_dialog, response):
-            number = re.sub(r"[^\d+]", "", entry.get_text())
-            if response == "open" and re.sub(r"\D", "", number):
+            number = clean_number(entry.get_text())
+            if response == "open" and number:
                 self.open(conversation_key(number), number)
         dialog.connect("response", chosen)
         dialog.present(self)
@@ -413,155 +479,106 @@ class Window(Adw.ApplicationWindow):
 class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
-        self.add_main_option("background", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-                             "Start without a window (for login)", None)
-        self.background = False
+        self.add_main_option("open", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
+                             "Open a conversation (from a notification)", "CONVERSATION")
         self.window = None
-        self.store = None
-        self.map = None
-        self.requested = set()  # messages whose full text is being fetched
-        self.refresh_queued = False
-        self.next_pending = 1
+        self.client = None
+        self.data = {"state": "connecting", "phone": None, "messages": []}
+        self.conversations = []
+        self.shown_viewing = None
+        self.reload_queued = False
+        self.open_key = None
 
     def do_handle_local_options(self, options):
-        self.background = options.contains("background")
+        key = options.lookup_value("open", GLib.VariantType("s"))
+        if key is None:
+            return -1
         self.register(None)
-        if self.get_is_remote() and self.background:
-            return 0  # already running
+        if self.get_is_remote():  # already open: it shows the conversation
+            self.activate_action("open", key)
+            return 0
+        self.open_key = key.get_string()
         return -1
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        self.hold()
         css = Gtk.CssProvider()
         css.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        for name, callback in (("open", self.on_open), ("mark-read", lambda _a, key: self.mark_read(
-                key.get_string()))):
-            action = Gio.SimpleAction.new(name, GLib.VariantType("s"))
-            action.connect("activate", callback)
-            self.add_action(action)
+        action = Gio.SimpleAction.new("open", GLib.VariantType("s"))
+        action.connect("activate", lambda _a, key: self.open(key.get_string()))
+        self.add_action(action)
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", lambda *_: self.quit())
         self.add_action(quit_action)
         self.set_accels_for_action("app.quit", ["<Control>q"])
-
-        self.store = Store()
-        self.map = bt_map.MapClient()
-        self.map.connect("state-changed", self.on_state)
-        self.map.connect("messages", self.on_messages)
-        self.map.start(self.store.newest)
+        self.client = Client(self.queue_reload, self.on_presence)
+        self.start_service()
 
     def do_activate(self):
-        if self.background:
-            self.background = False
-            return
-        self.show_window()
-
-    def show_window(self):
         if not self.window:
             self.window = Window(self)
         self.window.present()
+        if self.open_key:
+            self.window.open(self.open_key)
+            self.open_key = None
         self.window.mark_read()
 
-    def on_open(self, _action, key):
-        self.show_window()
-        self.window.open(key.get_string())
+    def open(self, key):
+        self.activate()
+        self.window.open(key)
 
-    # From the phone
+    # The service
 
-    def on_state(self, map_):
-        if map_.state == bt_map.CONNECTED:
-            self.requested.clear()  # fetches queued in a lost session were dropped
+    def start_service(self):
+        if not self.client.start():
+            self.data["state"] = "gone"
+        self.reload()
+
+    def on_presence(self, present):
+        if present:
+            self.shown_viewing = None  # a restarted service doesn't know what is in view
+            self.queue_reload()
+        else:
+            self.data["state"] = "gone"
+            self.update()
+
+    def queue_reload(self):
+        if not self.reload_queued:
+            self.reload_queued = True
+            GLib.timeout_add(50, self.reload)
+
+    def reload(self):
+        self.reload_queued = False
+        data, _error = self.client.snapshot()
+        if data:
+            self.data = data
+            self.conversations = group(data["messages"])
+        self.update()
+        return GLib.SOURCE_REMOVE
+
+    def update(self):
         if self.window:
             self.window.update_status()
-
-    def on_messages(self, _map, found, first):
-        # Read here while the phone was away: tell it now that it lists them
-        for m in found:
-            if m["incoming"] and not m["read"] and self.store.messages.get(m["id"], {}).get("read"):
-                self.map.mark_read(m["id"])
-        new = self.store.merge(found)
-        for m in sorted(self.store.messages.values(), key=lambda m: m["time"], reverse=True):
-            if m.get("partial") and m["id"] not in self.requested:
-                self.requested.add(m["id"])
-                self.map.fetch(m["id"], lambda text, m=m: self.on_full_text(m, text))
-        if not first:
-            self.notify_new(new)
-        self.queue_refresh()
-
-    def on_full_text(self, m, text):
-        if text is not None:
-            m["text"], m["partial"] = text, False
-            self.store.save_soon()
-            self.queue_refresh()
-
-    def notify_new(self, new):
-        fresh = [m for m in new if m["incoming"] and not m["read"] and m["address"]
-                 and time.time() - m["time"] < NOTIFY_WINDOW_S]
-        by_key = {}
-        for m in sorted(fresh, key=lambda m: m["time"]):
-            by_key.setdefault(conversation_key(m["address"]), []).append(m)
-        for key, messages in by_key.items():
-            if self.window and self.window.is_active() and self.window.current == key:
-                self.mark_read(key)
-                continue
-            conversation = next(c for c in self.store.conversations() if c.key == key)
-            unread = conversation.unread()
-            body = "\n".join(loose(m["text"]) or "Picture message" for m in unread[-3:])
-            n = Gio.Notification.new(conversation.title)
-            n.set_body(body)
-            n.set_icon(Gio.ThemedIcon.new("chat-message-new-symbolic"))
-            n.set_default_action_and_target("app.open", GLib.Variant("s", key))
-            n.add_button_with_target("Reply", "app.open", GLib.Variant("s", key))
-            n.add_button_with_target("Mark as Read", "app.mark-read", GLib.Variant("s", key))
-            self.send_notification(f"conversation-{key}", n)
-
-    def mark_read(self, key):
-        changed = False
-        for m in self.store.messages.values():
-            if m["incoming"] and not m["read"] and conversation_key(m["address"]) == key:
-                m["read"] = changed = True
-                self.map.mark_read(m["id"])
-        self.withdraw_notification(f"conversation-{key}")
-        if changed:
-            self.store.save_soon()
-            self.queue_refresh()
-
-    # To the phone
-
-    def send(self, address, text):
-        pending = {"id": f"pending-{self.next_pending}", "incoming": False, "address": address, "name": "",
-                   "time": time.time(), "text": text, "read": True, "status": "sending"}
-        self.next_pending += 1
-        self.store.pending.append(pending)
-
-        def failed():
-            if pending in self.store.pending:
-                pending["status"] = "failed"
-                self.queue_refresh()
-            return GLib.SOURCE_REMOVE
-
-        def handed_over(ok):
-            if not ok:
-                failed()
-            else:  # the phone reports the sent message, which syncs and replaces this one
-                GLib.timeout_add_seconds(SEND_TIMEOUT_S, failed)
-        self.map.send(address, text, handed_over)
-        self.queue_refresh()
-
-    def queue_refresh(self):
-        if not self.refresh_queued:
-            self.refresh_queued = True
-            GLib.timeout_add(100, self.do_refresh)
-
-    def do_refresh(self):
-        self.refresh_queued = False
-        if self.window:
             self.window.refresh()
             self.window.mark_read()
-        return GLib.SOURCE_REMOVE
+
+    def call(self, method, signature, *args):
+        result, error = self.client.call(method, signature, *args)
+        if error:
+            print(f"Messages: {method} failed: {error}", file=sys.stderr)
+        return error is None
+
+    def viewing(self, key):
+        if key != self.shown_viewing and self.data["state"] != "gone":
+            self.shown_viewing = key
+            self.call("Viewing", "(s)", key)
+
+    def mark_read(self, key):
+        conversation = next((c for c in self.conversations if c.key == key), None)
+        if conversation and conversation.unread():
+            self.call("MarkRead", "(s)", key)
 
 
 if __name__ == "__main__":

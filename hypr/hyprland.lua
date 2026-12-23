@@ -109,7 +109,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("~/.config/hypr/scripts/theme.sh apply") -- light/dark theme; also starts ironbar
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
-    hl.exec_cmd("~/.config/hypr/scripts/messages.py --background") -- texts from the phone over Bluetooth
+    hl.exec_cmd("~/.config/hypr/scripts/messages_service.py") -- texts from the phone over Bluetooth, with notifications
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")
@@ -502,6 +502,7 @@ hl.window_rule({
 local terminals = "^(kitty|ghostty|[Kk]onsole|Alacritty|gnome-terminal|xfce[0-9]?-terminal)$"
 
 hl.window_rule({ match = { class = "^(firefox|zen)$" }, opacity = "1.0 override" })
+hl.window_rule({ match = { class = "^(dev\\.jasper\\.messages)$" }, opacity = "1.0 override" }) -- see-through via its own CSS, so the text stays solid
 hl.window_rule({ match = { class = terminals }, opacity = "1.0 override" }) -- Override opacity in favor of terminal settings for opacity. If your terminal doesn't support transparency, you can remove this rule.
 hl.window_rule({ match = { class = "^(mpv|org.kde.haruna|.*plex.*|org\\.kde\\.gwenview|.*vlc.*)$" }, opacity = "1.0 override" })
 
