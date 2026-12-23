@@ -42,7 +42,8 @@ next reload.
     share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
   - `switcher.py` (with `switcher.sh` as the key glue): the Super+Tab window switcher, a resident process that
-    also keeps the window previews (grim captures of the focused window) in `$XDG_RUNTIME_DIR`
+    also keeps the window previews; `toplevel_capture.py` grabs each window's own surface (pure Python, Hyprland's
+    toplevel-export protocol), so previews are right even for windows on other workspaces
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
   - `clipboard.sh`, `screenshot.sh`, `ws-goto.sh`, `ws-move.sh`, `ssh-add-kwallet.sh`: small helpers

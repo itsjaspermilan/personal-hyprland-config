@@ -9,9 +9,10 @@ Each window shows a preview and its app icon. Hold Super and press Tab (Shift+Ta
 focuses the selection, Esc cancels, and clicking a card picks it. A quick Super+Tab jumps straight to the
 previous window. The key binds talk to the resident process through a FIFO (switcher.sh), so there is no
 Python start-up delay; while it shows it holds the keyboard, which is how it notices Super being released.
-Previews come from grim: the focused window is captured every couple of seconds and kept in the runtime
-directory, so windows on other workspaces show how they were last seen. Needs python-gobject, gtk4,
-gtk4-layer-shell, grim and Hyprland (hyprctl).
+Previews are the windows' own surfaces, asked from the compositor with the hyprland-toplevel-export protocol
+(toplevel_capture.py), so they are right for windows on other workspaces and unaffected by whatever overlaps
+them. Opening shows the previews from last time at once and refreshes them in the background. Needs
+python-gobject, gtk4, gtk4-layer-shell and Hyprland (hyprctl).
 """
 import ctypes
 import json
@@ -19,6 +20,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 ctypes.CDLL("libgtk4-layer-shell.so")  # must be loaded before libwayland-client, so before Gtk
@@ -28,8 +30,12 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+gi.require_version("Graphene", "1.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Graphene, Gtk, Pango  # noqa: E402
 from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+from toplevel_capture import Capture, WaylandError  # noqa: E402
 
 try:  # PyGObject 3.50+ moved these into GLibUnix and GioUnix
     gi.require_version("GioUnix", "2.0")
@@ -42,10 +48,8 @@ except (ImportError, ValueError):
 APP_ID = "dev.jasper.switcher"
 STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / APP_ID
 FIFO = STATE_DIR / "commands"  # switcher.sh writes next / prev / commit lines here
-PREVIEW_DIR = STATE_DIR / "previews"
-CAPTURE_SECONDS = 1  # previews are at most this old; opening never waits for a capture
-PREVIEW_SCALE = 0.4  # of the output's pixels; plenty for a 220 px wide card
 CARD_WIDTH, PREVIEW_HEIGHT, ICON_SIZE = 220, 140, 32
+PREVIEW_PIXELS = (2 * (CARD_WIDTH - 20), 2 * PREVIEW_HEIGHT)  # stored at twice the size, for fractional scaling
 SUPER = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
 IGNORED_CLASSES = ("dev.jasper.panel", "dev.jasper.launcher")
 
@@ -81,36 +85,36 @@ def windows():
     return sorted(clients, key=lambda c: c["focusHistoryID"])
 
 
-def preview_path(address):
-    return PREVIEW_DIR / f"{address}.png"
+def texture_from(picture):
+    """Turn a captured BGRA frame into a texture just big enough for a card."""
+    width, height, stride, data = picture
+    raw = bytearray(data)
+    raw[0::4], raw[2::4] = raw[2::4], raw[0::4]  # BGRA -> RGBA
+    raw[3::4] = b"\xff" * (len(raw) // 4)  # shown opaque, whatever the window's own transparency
+    pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(raw)), GdkPixbuf.Colorspace.RGB, True, 8,
+                                             width, height, stride)
+    scale = min(PREVIEW_PIXELS[0] / width, PREVIEW_PIXELS[1] / height, 1)
+    pixbuf = pixbuf.scale_simple(max(1, round(width * scale)), max(1, round(height * scale)),
+                                 GdkPixbuf.InterpType.BILINEAR)
+    return Gdk.Texture.new_for_pixbuf(pixbuf)
 
 
-def capture(client):
-    """Save a small picture of a window that is on screen."""
-    x, y = client["at"]
-    w, h = client["size"]
-    if w < 1 or h < 1:
-        return
-    path = preview_path(client["address"])
-    try:
-        subprocess.run(["grim", "-s", str(PREVIEW_SCALE), "-g", f"{x},{y} {w}x{h}", f"{path}.tmp"],
-                       capture_output=True, check=True)
-        os.replace(f"{path}.tmp", path)
-    except (OSError, subprocess.CalledProcessError):
-        pass
+class Preview(Gtk.Widget):
+    """A texture drawn as large as fits in the widget, centred. Its own size is whatever is requested, so a
+    big picture can't push the card taller."""
 
+    def __init__(self, texture):
+        super().__init__(hexpand=True, vexpand=True)
+        self.texture = texture
 
-def capture_focused(previous):
-    """Capture the focused window once it has been focused, on its own workspace, for two checks in a row
-    (a workspace slide or a focus change in progress would otherwise end up in the picture).
-    Returns the address to pass in next time."""
-    client = hyprctl_json("activewindow")
-    workspace = hyprctl_json("activeworkspace")
-    if not client or not client.get("mapped") or client["class"] in IGNORED_CLASSES or not workspace:
-        return None
-    if client["address"] == previous and client["workspace"]["id"] == workspace["id"] > 0:
-        capture(client)
-    return client["address"]
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        scale = min(width / self.texture.get_width(), height / self.texture.get_height())
+        drawn_w, drawn_h = self.texture.get_width() * scale, self.texture.get_height() * scale
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init((width - drawn_w) / 2, (height - drawn_h) / 2))
+        self.texture.snapshot(snapshot, drawn_w, drawn_h)
+        snapshot.restore()
 
 
 class Icons:
@@ -145,13 +149,13 @@ class Switcher(Gtk.Application):
         self.cards = []
         self.index = 0
         self.icons = None
-        self.settled = None  # the window the last check found focused
+        self.previews = {}  # window address -> texture, from the last capture
+        self.frames = {}  # window address -> the card's preview frame while showing
+        self.generation = 0
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
-        PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-        for old in PREVIEW_DIR.glob("*.png"):
-            old.unlink()
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
         FIFO.unlink(missing_ok=True)
         os.mkfifo(FIFO, 0o600)
         self.fifo_fd = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)  # read-write, so it never sees EOF
@@ -166,20 +170,10 @@ class Switcher(Gtk.Application):
         self.hold()  # stay resident between uses
         for signum in (signal.SIGINT, signal.SIGTERM):
             unix_signal_add(GLib.PRIORITY_DEFAULT, signum, lambda: self.quit() or GLib.SOURCE_REMOVE)
-        GLib.timeout_add_seconds(CAPTURE_SECONDS, self.tick)
 
     def do_shutdown(self):
         FIFO.unlink(missing_ok=True)
         Gtk.Application.do_shutdown(self)
-
-    def tick(self):
-        if not self.showing():  # the overlay would end up in the picture
-            self.settled = capture_focused(self.settled)
-            alive = {c["address"] for c in hyprctl_json("clients") or []}
-            for path in PREVIEW_DIR.glob("0x*.png"):
-                if path.stem not in alive:
-                    path.unlink(missing_ok=True)
-        return GLib.SOURCE_CONTINUE
 
     def showing(self):
         return self.win is not None and self.win.get_visible()
@@ -213,12 +207,47 @@ class Switcher(Gtk.Application):
                 return
             self.index = 0
             self.build()
+            self.refresh_previews()
         elif not self.items:
             return
         self.index = (self.index + direction) % len(self.items)
         self.select()
         if not self.showing():
             self.win.present()
+
+    def refresh_previews(self):
+        """Capture every window on a thread, most recent first, and swap each card's picture in as it arrives."""
+        self.generation += 1
+        generation, addresses = self.generation, [c["address"] for c in self.items]
+        self.previews = {a: t for a, t in self.previews.items() if a in addresses}
+
+        def work():
+            try:
+                with Capture() as capture:
+                    for address in addresses:
+                        if generation != self.generation:
+                            return
+                        if picture := capture.window(address):
+                            GLib.idle_add(self.set_preview, generation, address, texture_from(picture))
+            except (OSError, WaylandError):
+                pass  # no capture support: the cards keep their icons
+        threading.Thread(target=work, daemon=True).start()
+
+    def set_preview(self, generation, address, texture):
+        self.previews[address] = texture
+        if generation == self.generation and (frame := self.frames.get(address)):
+            self.fill_frame(frame, address)
+        return GLib.SOURCE_REMOVE
+
+    def fill_frame(self, frame, address):
+        while child := frame.get_first_child():
+            frame.remove(child)
+        if texture := self.previews.get(address):
+            frame.append(Preview(texture))
+        else:
+            icon = self.icons.image(self.classes[address], 64)
+            icon.set_hexpand(True)
+            frame.append(icon)
 
     def build(self):
         if self.win is None:
@@ -245,6 +274,8 @@ class Switcher(Gtk.Application):
         self.scroller.set_max_content_width(monitor.get_geometry().width - 120)
         while child := self.box.get_first_child():
             self.box.remove(child)
+        self.frames = {}
+        self.classes = {c["address"]: c["class"] for c in self.items}
         self.cards = [self.card(client) for client in self.items]
         for i, card in enumerate(self.cards):
             click = Gtk.GestureClick()
@@ -259,9 +290,8 @@ class Switcher(Gtk.Application):
         frame = Gtk.Box(overflow=Gtk.Overflow.HIDDEN, halign=Gtk.Align.FILL, valign=Gtk.Align.FILL)
         frame.add_css_class("preview")
         frame.set_size_request(CARD_WIDTH - 20, PREVIEW_HEIGHT)
-        picture = self.preview(client)
-        frame.append(picture or self.icons.image(client["class"], 64))
-        frame.get_first_child().set_hexpand(True)
+        self.frames[client["address"]] = frame
+        self.fill_frame(frame, client["address"])
         card.append(frame)
         row = Gtk.Box(spacing=8)
         row.append(self.icons.image(client["class"], ICON_SIZE))
@@ -309,16 +339,6 @@ class Switcher(Gtk.Application):
     def pick(self, index):
         self.index = index
         self.commit()
-
-    @staticmethod
-    def preview(client):
-        """The saved picture of a window scaled to fit the card (a big one must not make the card taller)."""
-        try:
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(preview_path(client["address"])),
-                                                             CARD_WIDTH - 20, PREVIEW_HEIGHT, True)
-        except GLib.Error:
-            return None
-        return Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(pixbuf))
 
     def select(self):
         for i, card in enumerate(self.cards):
