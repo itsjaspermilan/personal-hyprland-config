@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Hardware keys: change volume/brightness, then show the new level as a mako popup with a
-# progress bar (styled by the [app-name=osd] section in mako/config). Each press replaces
-# the previous popup instead of stacking a new one.
+# Hardware keys: change volume/brightness, then show the new level as a popup with a progress
+# bar at the top centre (notifications.py draws notifications from app "osd" that way and keeps
+# them out of the history). Each press replaces the previous popup instead of stacking a new one.
 #   osd.sh volume up|down|mute
 #   osd.sh mic mute
 #   osd.sh brightness up|down
@@ -9,7 +9,6 @@ set -euo pipefail
 
 step=5
 idfile="${XDG_RUNTIME_DIR:-/tmp}/dev.jasper.osd.id"
-icons=/usr/share/icons/Adwaita/symbolic
 
 # show <icon> <label> <percent>
 show() {
@@ -17,10 +16,7 @@ show() {
 	flock 9
 	local id=0
 	[[ -s $idfile ]] && id=$(<"$idfile")
-	# mako only finds named icons in its icon-path, so hand it Adwaita's file directly
-	local icon
-	icon=$(compgen -G "$icons/*/$1.svg" | head -n1) || icon=$1
-	notify-send -a osd -u low -t 1500 -i "$icon" -h "int:value:$3" -r "$id" -p "$2" "$3%" >"$idfile"
+	notify-send -a osd -u low -t 1500 -i "$1" -h "int:value:$3" -r "$id" -p "$2" "$3%" >"$idfile"
 }
 
 # read_volume <wpctl node>: sets $level (0-100) and $muted

@@ -1,23 +1,43 @@
 #!/usr/bin/env bash
-# State of the bar's control icons (Wi-Fi, Bluetooth, Volume, Power, Session) for ironbar.
+# State of the bar's control icons (Notifications, Wi-Fi, Bluetooth, Volume, Power, Session) for ironbar.
 #
 # Each icon in config.toml runs `status.sh watch <module>` as its tooltip script. The watcher prints the
 # tooltip text and pushes everything else over ironbar's IPC: the theme icon into the ironvar <module>_icon,
-# whether to show the module into <module>_show, and the state classes (selected, warning, critical) onto
+# whether to show the module into <module>_show, an optional text next to the icon into <module>_label,
+# and the state classes (selected, warning, critical) onto
 # the module, which style.css colours. "selected" marks the tab that is open in the control panel
 # (hypr/scripts/panel.py); the panel writes that tab's name to $tab_file.
 #
 # Watchers re-check on a timer, or straight away when they get SIGUSR1:
 #   status.sh watch <module>          run by ironbar
-#   status.sh refresh [module...]     used by panel.py and osd.sh (no modules = all)
+#   status.sh refresh [module...]     used by panel.py, osd.sh and notifications.py (no modules = all)
 set -u
 
-modules=(wifi bluetooth volume power session)
-state_classes=(selected warning critical)
+modules=(notifications wifi bluetooth volume power session)
+state_classes=(selected warning critical unread)
 run_dir="${XDG_RUNTIME_DIR:-/tmp}/dev.jasper.bar"
 tab_file="${XDG_RUNTIME_DIR:-/tmp}/dev.jasper.panel.tab"
 
-# Each check sets $icon (theme icon name; empty hides the module), $tip and $classes (space-separated).
+# Each check sets $icon (theme icon name; empty hides the module), $tip, $classes (space-separated) and
+# optionally $label.
+
+# hypr/scripts/notifications.py keeps its state in this file and refreshes the module when it changes.
+notifications() {
+	local count dnd
+	read -r count dnd < <(python3 -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+print(len(d["notifications"]), int(d["dnd"]))' "${XDG_RUNTIME_DIR:-/tmp}/dev.jasper.notifications.json" 2>/dev/null)
+	count=${count:-0} dnd=${dnd:-0}
+	local text="No notifications"
+	((count == 1)) && text="1 notification"
+	((count > 1)) && text="$count notifications"
+	((count)) && label=$count classes=unread
+	if ((dnd)); then
+		icon=notifications-disabled-symbolic tip="Do not disturb, ${text,}"
+	else
+		icon=preferences-system-notifications-symbolic tip=$text
+	fi
+}
 
 wifi() {
 	if nmcli -t -f TYPE,STATE device | grep -qx 'ethernet:connected'; then
@@ -104,7 +124,7 @@ session() {
 interval() {
 	case $1 in
 	power) echo 30 ;;
-	session) echo 3600 ;; # only "selected" changes, and that comes with a refresh
+	session | notifications) echo 3600 ;; # changes come with a refresh
 	*) echo 10 ;;
 	esac
 }
@@ -117,7 +137,7 @@ own_watcher() {
 }
 
 watch() {
-	local module=$1 period last_icon=- last_tip=- last_classes=- c old parent due=0 now
+	local module=$1 period last_icon=- last_tip=- last_classes=- last_label='' c old parent due=0 now
 	period=$(interval "$module")
 	parent=$(awk '{ print $4 }' /proc/$$/stat)
 	mkdir -p "$run_dir"
@@ -135,7 +155,7 @@ watch() {
 		printf -v now '%(%s)T' -1
 		if ((now >= due)); then
 			due=$((now + period))
-			icon='' tip='' classes=''
+			icon='' tip='' classes='' label=''
 			"$module"
 			[[ $(cat "$tab_file" 2>/dev/null) == "$module" ]] && classes+=" selected"
 
@@ -147,6 +167,10 @@ watch() {
 					ironbar var set "${module}_show" false >/dev/null
 				fi
 				last_icon=$icon
+			fi
+			if [[ $label != "$last_label" ]]; then
+				ironbar var set "${module}_label" "$label" >/dev/null
+				last_label=$label
 			fi
 			if [[ $classes != "$last_classes" ]]; then
 				for c in "${state_classes[@]}"; do
@@ -181,7 +205,7 @@ refresh() {
 }
 
 usage() {
-	echo "usage: ${0##*/} watch wifi|bluetooth|volume|power|session | refresh [module...]" >&2
+	echo "usage: ${0##*/} watch notifications|wifi|bluetooth|volume|power|session | refresh [module...]" >&2
 	exit 2
 }
 

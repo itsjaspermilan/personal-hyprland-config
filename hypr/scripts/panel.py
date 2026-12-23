@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Control panel popup: Wi-Fi, Bluetooth, Volume, Power and Session.
+"""Control panel popup: Notifications, Wi-Fi, Bluetooth, Volume, Power and Session.
 
-Usage: panel.py [wifi|bluetooth|volume|power|session]
+Usage: panel.py [notifications|wifi|bluetooth|volume|power|session]
 
 The bar's control icons act as the tab bar. Clicking one opens the panel on that tab, clicking it again
 closes the panel, and clicking another icon switches tabs. The open tab is written to TAB_FILE and the bar's
 watchers are woken, so ironbar/status.sh can highlight the matching icon.
 
-Keys: Left/Right switch tabs, Up/Down move, Enter selects, +/- change the volume, Esc closes.
+Keys: Left/Right switch tabs, Up/Down move, Enter selects, +/- change the volume, Delete dismisses a
+notification, Esc closes. The Notifications tab lists hypr/scripts/notifications.py's history.
 The Session tab also has the Dark style switch and the wallpaper picker (hypr/scripts/theme.sh).
 Needs python-gobject and gtk4. Hyprland places the window with the rule for class dev.jasper.panel.
 """
@@ -18,6 +19,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import gi
@@ -33,6 +35,7 @@ except ImportError:
 
 APP_ID = "dev.jasper.panel"
 TABS = [  # (name, title); names match the ironbar module names
+    ("notifications", "Notifications"),
     ("wifi", "Wi-Fi"),
     ("bluetooth", "Bluetooth"),
     ("volume", "Volume"),
@@ -42,6 +45,9 @@ TABS = [  # (name, title); names match the ironbar module names
 TAB_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"{APP_ID}.tab"
 BAR_STATUS = Path.home() / ".config/ironbar/status.sh"
 THEME_SCRIPT = Path(__file__).resolve().parent / "theme.sh"
+# notifications.py: its history file and its own D-Bus interface (on the standard notifications name)
+NOTIFY_STATE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "dev.jasper.notifications.json"
+NOTIFY_BUS = ("org.freedesktop.Notifications", "/dev/jasper/Notifications", "dev.jasper.Notifications")
 WIDTH, BODY_HEIGHT = 300, 350
 VOLUME_STEP = 5
 
@@ -199,18 +205,83 @@ class Page(Gtk.Box):
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
         column.append(Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END))
         if sub:
-            sub_label = Gtk.Label(label=sub, xalign=0)
+            sub_label = Gtk.Label(label=sub, xalign=0, ellipsize=Pango.EllipsizeMode.END)
             sub_label.add_css_class("sub")
             column.append(sub_label)
         box.append(column)
         row = Gtk.ListBoxRow(child=box)
         row.action = action
         self.list.append(row)
+        return row
 
     def focus_first(self):
         if row := self.list.get_row_at_index(0):
             self.list.select_row(row)
             row.grab_focus()
+
+
+class NotificationsPage(Page):
+    """The notification history, newest first. Follows the daemon's state file, so it updates live."""
+
+    def __init__(self, bar, app):
+        super().__init__("Notifications", bar)
+        self.app = app
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        self.reload_queued = False
+        self.monitor = Gio.File.new_for_path(str(NOTIFY_STATE)).monitor_file(Gio.FileMonitorFlags.NONE)
+        self.monitor.connect("changed", self.on_state_changed)
+
+    def on_state_changed(self, *_):
+        # The daemon replaces the file, which arrives as several events; reload once for all of them.
+        if self.get_mapped() and not self.reload_queued:
+            self.reload_queued = True
+            GLib.timeout_add(50, lambda: setattr(self, "reload_queued", False) or self.refresh())
+
+    def call(self, method, params=None):
+        """Call notifications.py without waiting for it (its changes come back through the state file)."""
+        self.bus.call(*NOTIFY_BUS, method, params, None, Gio.DBusCallFlags.NONE, -1, None, None)
+
+    def refresh(self):
+        try:
+            state = json.loads(NOTIFY_STATE.read_text())
+        except (OSError, json.JSONDecodeError):
+            state = None
+        selected = self.list.get_selected_row()
+        index = selected.get_index() if selected else 0
+        self.clear()
+        if state is None:
+            self.set_status("The notification daemon isn't running")
+            return
+        dnd, items = state["dnd"], state["notifications"]
+        self.add("Do not disturb", f"Enter to turn {'off' if dnd else 'on'}",
+                 lambda: self.call("SetDnd", GLib.Variant("(b)", (not dnd,))), marked=dnd)
+        if items:
+            self.add("Clear all", action=lambda: self.call("Clear"))
+        for n in items:
+            sub = " · ".join(part for part in (when(n["time"]), n["app"], n["body"].replace("\n", " ")) if part)
+            row = self.add(n["summary"] or n["app"], sub, lambda n=n: self.open(n))
+            row.nid = n["id"]
+            row.get_child().set_tooltip_text(n["body"] or None)
+        self.set_status("Enter opens, Delete dismisses" if items else "No notifications")
+        row = self.list.get_row_at_index(min(index, len(items) + (1 if items else 0)))
+        self.list.select_row(row)
+        row.grab_focus()
+
+    def open(self, n):
+        self.call("Open", GLib.Variant("(u)", (n["id"],)))
+        if n["can_open"]:
+            self.app.quit()  # the app raises its window
+
+    def dismiss_selected(self):
+        row = self.list.get_selected_row()
+        if row and hasattr(row, "nid"):
+            self.call("Dismiss", GLib.Variant("(u)", (row.nid,)))
+
+
+def when(timestamp):
+    """Short time for the notification list: 3:05 PM today, otherwise Dec 21."""
+    t = time.localtime(timestamp)
+    return time.strftime("%-I:%M %p" if t[:3] == time.localtime()[:3] else "%b %-d", t)
 
 
 class WifiPage(Page):
@@ -493,7 +564,7 @@ class Panel(Gtk.Application):
         self.win.add_css_class("panel")
         self.win.connect("notify::is-active", self.on_active_changed)
 
-        self.pages = [WifiPage(self.bar), BluetoothPage(self.bar), VolumePage(self.bar), PowerPage(self.bar),
+        self.pages = [NotificationsPage(self.bar, self), WifiPage(self.bar), BluetoothPage(self.bar), VolumePage(self.bar), PowerPage(self.bar),
                       SessionPage(self.bar, self)]
         self.stack = Gtk.Stack(transition_duration=180)
         self.stack.set_size_request(WIDTH, BODY_HEIGHT)
@@ -540,6 +611,9 @@ class Panel(Gtk.Application):
             return False
         if key in ("Left", "Right"):
             self.select((self.idx + (1 if key == "Right" else -1)) % len(TABS))
+            return True
+        if isinstance(page, NotificationsPage) and key in ("Delete", "KP_Delete", "BackSpace"):
+            page.dismiss_selected()
             return True
         if isinstance(page, VolumePage) and key in ("plus", "equal", "KP_Add", "minus", "KP_Subtract"):
             page.step(-VOLUME_STEP if key in ("minus", "KP_Subtract") else VOLUME_STEP)

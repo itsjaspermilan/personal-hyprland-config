@@ -68,6 +68,8 @@ button {
 .control.warning { color: var(--warning); }
 .control.critical { color: var(--destructive); }
 .control.selected { background-color: var(--accent-bg); color: var(--accent-fg); }
+/* Unread count next to the notifications icon; the label is empty (and spaceless) when there are none. */
+.control.unread label { margin-left: 4px; }
 
 /* Clock calendar popup */
 .popup {

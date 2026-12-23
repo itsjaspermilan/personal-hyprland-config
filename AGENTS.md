@@ -50,7 +50,7 @@ Read `README.md` first for what everything does. This file collects the gotchas.
 - Avoid `/*` inside CSS comments: ironbar refuses to start.
 - If you change `config.toml`, restart ironbar fully: kill it, wait until `pidof ironbar` is empty, then start it
   through `hyprctl dispatch` with the `-t` path above.
-- The control icons are driven by `ironbar/status.sh watch <tab>` (one watcher per icon, 5 in total; more means a
+- The control icons are driven by `ironbar/status.sh watch <tab>` (one watcher per icon, 6 in total; more means a
   leak).
 
 ## Panel and launcher (GTK4, python-gobject)
@@ -65,6 +65,23 @@ Read `README.md` first for what everything does. This file collects the gotchas.
   apps records them in `history.json` there. Delete test entries afterwards.
 - Testing "Enter copies" overwrites the user's clipboard and adds to cliphist. Save and restore it, starting
   `wl-copy` through `hyprctl dispatch` so it outlives the shell, and remove the test entry with `cliphist delete`.
+
+## Notifications (`hypr/scripts/notifications.py`)
+
+- Loads `libgtk4-layer-shell.so` with ctypes before importing Gtk; layer shell needs that order.
+- Only one program can own `org.freedesktop.Notifications`. If mako or another daemon is running, the script
+  exits with a message; stop the other one first. Restarting the daemon to test changes: kill the `python3`
+  process (not the `sh -c` wrapper `exec_cmd` leaves), then start it through `hyprctl dispatch exec_cmd` with
+  output redirected to a log. Notifying while none runs D-Bus-activates it from
+  `~/.local/share/dbus-1/services` (systemd transient unit).
+- The cards are opaque on purpose: Hyprland only blurs what's behind a layer surface when
+  `decoration:blur:new_optimizations` is off, and it should stay on. Shadows are CSS inside the surface, so
+  the surface has padding around the cards (and negative layer-shell margins to keep them aligned with windows).
+- Animations are GTK CSS (`@keyframes`, `transition`, `transform`) plus a `Gtk.Revealer` per card; the
+  Hyprland layer rule sets `no_anim` so they don't stack with Hyprland's.
+- Test with `notify-send` (`-p` prints the id, `-A` adds actions and waits). The daemon's own interface is
+  `dev.jasper.Notifications` at `/dev/jasper/Notifications` (Open, Dismiss, Clear, SetDnd), callable with
+  `gdbus call`. Clear test notifications afterwards; the user's real ones are in the same history.
 
 ## Firefox
 

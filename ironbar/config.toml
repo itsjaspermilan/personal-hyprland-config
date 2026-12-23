@@ -11,6 +11,9 @@ popup_gap = 6
 
 # Control icons start visible with a neutral icon until status.sh has checked the real state.
 [ironvar_defaults]
+notifications_show = "true"
+notifications_icon = "icon:preferences-system-notifications-symbolic"
+notifications_label = ""
 wifi_show = "true"
 wifi_icon = "icon:network-wireless-offline-symbolic"
 bluetooth_show = "true"
@@ -38,6 +41,18 @@ icon_size = 12
 
 # Control icons. They double as the tabs of the control panel (hypr/scripts/panel.py). status.sh, running
 # as each icon's tooltip script, sets the icon, the tooltip and the state classes (see that file).
+[[end]]
+type = "custom"
+name = "notifications"
+class = "control"
+show_if = "#notifications_show"
+tooltip = "{{watch:~/.config/ironbar/status.sh watch notifications}}"
+on_click_left = "~/.config/hypr/scripts/panel.py notifications"
+bar = [
+  { type = "image", src = "#notifications_icon", size = 12 },
+  { type = "label", label = "#notifications_label" },
+]
+
 [[end]]
 type = "custom"
 name = "wifi"

@@ -11,8 +11,8 @@
 #                        a light and a dark variant of each); without an argument, print the current name
 #
 # GTK 4 apps and kitty follow the setting by themselves. This script handles the rest: the GTK 3 theme, Hyprland's
-# colours, ironbar, mako, hyprlock, the wallpaper and the Qt/KDE palette. Each program keeps a fixed path
-# (e.g. ~/.config/mako/theme.conf) that is relinked to the light or dark file in this repo.
+# colours, ironbar, hyprlock, the wallpaper and the Qt/KDE palette. Each program keeps a fixed path
+# (e.g. ~/.config/hypr/hyprlock-theme.conf) that is relinked to the light or dark file in this repo.
 set -eu
 
 dots=$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")
@@ -67,7 +67,6 @@ wallpaper=$walls/$wall-$scheme.png
 gsettings set $iface color-scheme "prefer-$scheme"
 gsettings set $iface gtk-theme "$gtk3"
 
-link "$dots/mako/$scheme.conf" ~/.config/mako/theme.conf
 link "$dots/hyprlock/$scheme.conf" ~/.config/hypr/hyprlock-theme.conf
 link "$wallpaper" "$wall_link"
 
@@ -88,7 +87,6 @@ mv "$kde.tmp" "$kde"
 [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || exit 0
 hyprctl eval "set_theme('$scheme')" >/dev/null
 hyprctl hyprpaper wallpaper ",$wallpaper,cover" >/dev/null 2>&1 || true
-makoctl reload 2>/dev/null || true
 
 # Ironbar can't follow the setting itself. It runs with a one-line stylesheet that imports light.css or
 # dark.css; ironbar reloads it when it changes, so rewriting it switches the bar without a restart.

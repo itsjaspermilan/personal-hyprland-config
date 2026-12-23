@@ -2,14 +2,14 @@
 
 My Hyprland desktop on a ThinkPad T14 (CachyOS, display at 1.25 scale): Adwaita colours in light or dark,
 borderless windows with soft shadows, a translucent ironbar whose control icons are the tabs of a popup control
-panel, a GTK4 app launcher with quick answers (maths, time zones, currency, weather, stocks) and gradient
-wallpapers. Everything follows the GNOME light/dark setting.
+panel, animated notifications with a history, a GTK4 app launcher with quick answers (maths, time zones, currency,
+weather, stocks) and gradient wallpapers. Everything follows the GNOME light/dark setting.
 
 ## Packages (Arch / CachyOS)
 
 ```
-sudo pacman -S --needed hyprland uwsm kitty ironbar mako hyprpaper hyprlock hypridle hyprpolkitagent \
-  cliphist playerctl brightnessctl grim slurp swash wl-clipboard hyprpicker imagemagick \
+sudo pacman -S --needed hyprland uwsm kitty ironbar gtk4-layer-shell libnotify hyprpaper hyprlock hypridle \
+  hyprpolkitagent cliphist playerctl brightnessctl grim slurp swash wl-clipboard hyprpicker imagemagick \
   python-gobject gtk4 networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
   ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig
 ```
@@ -26,23 +26,25 @@ cd ~/dotfiles && ./install.sh && hyprctl reload
 ```
 
 `install.sh` symlinks the configs into `~/.config` (anything already there is moved to `*.bak-<time>`), generates
-the wallpapers into `~/Pictures/Wallpapers`, sets GTK font hinting for fractional scaling and applies the theme.
-Because the files are symlinks, edits in the repo take effect on the next reload.
+the wallpapers into `~/Pictures/Wallpapers`, registers the notification daemon with D-Bus, sets GTK font hinting
+for fractional scaling and applies the theme. Because the files are symlinks, edits in the repo take effect on the
+next reload.
 
 ## Layout
 
 - `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+)
 - `hypr/scripts/`:
-  - `panel.py`: the control panel popup (Wi-Fi, Bluetooth, Volume, Power profile, Session)
+  - `panel.py`: the control panel popup (Notifications, Wi-Fi, Bluetooth, Volume, Power profile, Session)
+  - `notifications.py`: the notification daemon, which also draws the volume/brightness popup
   - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
   - `theme.sh`: switches light/dark and the wallpaper
-  - `osd.sh`: volume/brightness keys, with the level shown as a mako popup at the top centre
+  - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
   - `clipboard.sh`, `screenshot.sh`, `ws-cycle.sh`, `ws-goto.sh`, `ssh-add-kwallet.sh`: small helpers
 - `ironbar/`: the bar (GTK4, so it renders at the real fractional scale); `style.css` is the layout,
-  `light.css`/`dark.css` the colours, `status.sh` feeds the Wi-Fi/Bluetooth/Volume/Power/Session icons
+  `light.css`/`dark.css` the colours, `status.sh` feeds the control icons
 - `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
   off 30 s later
-- `mako/`, `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
+- `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
 - `firefox/`: `userChrome.css` (translucent toolbar and tab sidebar) and the `user.js` prefs it needs; `install.sh`
   links both into the default Firefox profile
 - `qt/`: Adwaita palettes for qt6ct and KDE apps (`kdeglobals` colour groups)
@@ -56,10 +58,10 @@ dark uses window `#222226`, view `#1d1d20`, popovers `#36363a`, text white. The 
 between them. Switch with Super+Shift+D, the panel's Session tab or `hypr/scripts/theme.sh light|dark|toggle`.
 
 GTK 4 apps and kitty follow the setting on their own (kitty through `*-theme.auto.conf`, linked by `install.sh`).
-`theme.sh` does the rest: it sets the GTK 3 theme (`adw-gtk3` / `adw-gtk3-dark`), recolours Hyprland
-(`set_theme()` in `hyprland.lua`, via `hyprctl eval`), points ironbar at `light.css` or `dark.css` (it reloads the stylesheet live), relinks the
-colour files for mako (`~/.config/mako/theme.conf`) and hyprlock
-(`~/.config/hypr/hyprlock-theme.conf`), and writes the qt6ct/KDE palettes (Qt apps pick them up when started).
+`theme.sh` does the rest: it sets the GTK 3 theme (`adw-gtk3` / `adw-gtk3-dark`), recolours Hyprland (`set_theme()`
+in `hyprland.lua`, via `hyprctl eval`), points ironbar at `light.css` or `dark.css` (it reloads the stylesheet
+live), relinks hyprlock's colour file (`~/.config/hypr/hyprlock-theme.conf`), and writes the qt6ct/KDE palettes (Qt
+apps pick them up when started).
 
 Wallpapers: calm, ember, lagoon, meadow, aurora and sunset, each with a light and a dark variant in
 `~/Pictures/Wallpapers`. `~/.config/hypr/wallpaper.png` links to the current one (hyprpaper and hyprlock use it).
@@ -87,7 +89,7 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+S, Super+Shift+S | scratchpad, move window to it |
 | Super+M, Super+Alt+C | control panel, its Session tab |
 | Super+V | clipboard history |
-| Super+A | show the last notification again |
+| Super+A | notifications (the panel's Notifications tab) |
 | Super+L | lock |
 | Super+Shift+D, Super+Shift+W | light/dark, next wallpaper |
 | Print, Super+Print | screenshot of a region, of the screen |
@@ -100,6 +102,21 @@ Ironbar sits 8px from the screen edges and 8px above the windows, with the same 
 windows. Hyprland can't draw shadows on layer surfaces, so the bar draws its own CSS shadow: the 8px gap is
 `#bar`'s margin inside the bar's surface (not ironbar's `[margin]`), which is why `gaps_out` in `hyprland.lua` has
 no top gap. The background is 70% opaque with Hyprland's blur behind it.
+
+## Notifications
+
+`hypr/scripts/notifications.py` is a small GTK4 notification daemon (`org.freedesktop.Notifications`). Cards slide
+in at the top right, lined up with the windows, use the system font and colours, and leave after 6 s (critical ones
+stay until dismissed). Hovering pauses the timer. Click a card to open it (the app's default action), right-click
+or use × to dismiss it, and action buttons work as usual. Volume and brightness levels (from `osd.sh`) show as a
+single card at the top centre instead.
+
+Cards that time out stay in the history: the bell on the bar shows how many there are, and its tab in the control
+panel (click the bell or press Super+A) lists them. Enter opens one, Delete dismisses it, and the first rows turn
+Do not disturb on or off (only critical notifications pop up) and clear the list. The history lives in
+`$XDG_RUNTIME_DIR/dev.jasper.notifications.json`, so it survives a daemon restart but not a reboot.
+
+Hyprland starts the daemon; `install.sh` also registers it as a D-Bus service so it starts on demand.
 
 ## Launcher
 
@@ -118,13 +135,13 @@ Online lookups wait for a pause in typing. The clipboard picker (Super+V) is the
 
 ## Control panel
 
-The five icons on the right of the bar are the panel's tabs. Click one to open the panel on that tab, click it
-again to close it, or click another icon to switch. In the panel, Left/Right switch tabs, Up/Down and Enter pick
-an item, +/- change the volume and Esc closes. The open tab is highlighted on the bar.
+The six icons on the right of the bar are the panel's tabs. Click one to open the panel on that tab, click it again
+to close it, or click another icon to switch. In the panel, Left/Right switch tabs, Up/Down and Enter pick an item,
++/- change the volume, Delete dismisses a notification and Esc closes. The open tab is highlighted on the bar.
 
-How it fits together: each icon's tooltip runs `ironbar/status.sh watch <tab>`, which checks the state every
-few seconds, sets the icon through the ironvar `<tab>_icon` and adds the `selected`/`warning`/`critical` classes
-with `ironbar style`. `panel.py` writes the open tab to `$XDG_RUNTIME_DIR/dev.jasper.panel.tab` and runs
-`status.sh refresh`, which wakes the watchers (SIGUSR1) so the open tab's icon is highlighted straight away. The
-volume keys do the same. Hyprland places the panel with the window rule for class
-`dev.jasper.panel`.
+How it fits together: each icon's tooltip runs `ironbar/status.sh watch <tab>`, which checks the state every few
+seconds, sets the icon through the ironvar `<tab>_icon` (and the notification count through `<tab>_label`) and adds
+the `selected`/`warning`/`critical`/`unread` classes with `ironbar style`. `panel.py` writes the open tab to
+`$XDG_RUNTIME_DIR/dev.jasper.panel.tab` and runs `status.sh refresh`, which wakes the watchers (SIGUSR1) so the
+open tab's icon is highlighted straight away. The volume keys and the notification daemon do the same. Hyprland
+places the panel with the window rule for class `dev.jasper.panel`.

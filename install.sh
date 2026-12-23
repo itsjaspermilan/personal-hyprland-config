@@ -13,7 +13,6 @@ link() { # src dest
 link "$here/hypr/hyprland.lua"      ~/.config/hypr/hyprland.lua
 link "$here/hypr/scripts"           ~/.config/hypr/scripts
 link "$here/ironbar"                ~/.config/ironbar
-link "$here/mako/config"            ~/.config/mako/config
 link "$here/hyprlock/hyprlock.conf" ~/.config/hypr/hyprlock.conf
 link "$here/hypridle/hypridle.conf" ~/.config/hypr/hypridle.conf
 link "$here/hyprpaper/hyprpaper.conf" ~/.config/hypr/hyprpaper.conf
@@ -32,6 +31,12 @@ for ff in ~/.config/mozilla/firefox ~/.mozilla/firefox; do
   link "$here/firefox/user.js"        "$ff/$profile/user.js"
   break
 done
+
+# Let D-Bus start the notification daemon (hypr/scripts/notifications.py) if something notifies before Hyprland
+# has run it. Services in ~/.local/share win over system ones such as mako's.
+mkdir -p ~/.local/share/dbus-1/services
+printf '[D-BUS Service]\nName=org.freedesktop.Notifications\nExec=%s\n' "$HOME/.config/hypr/scripts/notifications.py" \
+  >~/.local/share/dbus-1/services/org.freedesktop.Notifications.service
 
 # GTK4's "automatic" font rendering hints glyphs at the unscaled size, so at scale 1.25 the top row of capitals
 # (T, D, P...) comes out faint. Manual rendering with slight hinting hints at the real pixel size.

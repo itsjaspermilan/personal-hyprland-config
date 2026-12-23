@@ -1,5 +1,5 @@
 -- Hyprland config (single file). Adwaita light/dark colours (see THEMES), no window borders.
--- Requires: ironbar (+ networkmanager bluez-utils wireplumber libpulse power-profiles-daemon for the control icons and panel) mako hyprpaper hyprlock hypridle hyprpolkitagent cliphist playerctl brightnessctl grim slurp swash wl-clipboard
+-- Requires: ironbar (+ networkmanager bluez-utils wireplumber libpulse power-profiles-daemon for the control icons and panel) gtk4-layer-shell libnotify hyprpaper hyprlock hypridle hyprpolkitagent cliphist playerctl brightnessctl grim slurp swash wl-clipboard
 
 ---------- variables ----------
 -- Hyprland default apps
@@ -108,7 +108,7 @@ do
 hl.on("hyprland.start", function ()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("~/.config/hypr/scripts/theme.sh apply") -- light/dark theme; also starts ironbar
-    hl.exec_cmd("mako")
+    hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")
@@ -339,7 +339,7 @@ hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("~/.config/hypr/scripts/screensho
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("~/.config/hypr/scripts/clipboard.sh"))
 
 -- Notifications
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("makoctl restore"))
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.config/hypr/scripts/panel.py notifications"))
 
 -------------------------------
 ---- WORKSPACES & MONITORS ----
@@ -568,14 +568,22 @@ hl.window_rule({
     move = { "(monitor_w - window_w) / 2", "monitor_h * 0.2" },
 })
 
--- Layer rules: blur behind the bar and notifications
+-- Layer rules: blur behind the bar
 hl.layer_rule({
   name = "shell-blur",
-  match = { namespace = "^(ironbar|notifications)$" },
+  match = { namespace = "^ironbar$" },
   no_anim = true,
   ignore_alpha = 0.3,
   blur = true,
   blur_popups = true,
+})
+
+-- Notification cards and the volume/brightness popup (scripts/notifications.py) animate themselves in GTK.
+-- They're opaque: layer blur only picks up what's behind it with blur:new_optimizations off.
+hl.layer_rule({
+  name = "notifications",
+  match = { namespace = "^(notifications|osd)$" },
+  no_anim = true,
 })
 
 end
