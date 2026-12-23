@@ -3,8 +3,8 @@
 (messages.py), with the same conversations. It starts the service if it isn't running. It shows one
 screen at a time: the list of conversations, or one conversation with the text field.
 
-  List:          Up/Down or j/k choose, PgUp/PgDn page, Right/Enter open, n new message, r retry, x delete
-                 unsent, s start the service if it stopped, q quit
+  List:          Up/Down or j/k choose, PgUp/PgDn page, Right/Enter open, n new message, p pin or unpin,
+                 r retry, x delete unsent, s start the service if it stopped, q quit
   Conversation:  Enter send, Up/Down/PgUp/PgDn scroll, Left at the start of the text or Esc back to the list
                  (unsent text stays as a draft), :code: emoji (Up/Down choose, Tab/Enter take), Ctrl+U clear,
                  Ctrl+R retry, Ctrl+X delete unsent
@@ -143,7 +143,7 @@ class Tui:
         if data:
             self.data = data
             self.version += 1
-            self.conversations = group(data["messages"])
+            self.conversations = group(data["messages"], data.get("pinned", ()))
             if self.current is None and self.conversations and not self.draft_address:
                 self.current = self.conversations[0].key
             self.mark_read()
@@ -259,6 +259,8 @@ class Tui:
                 for row in (y, y + 1):
                     self.put(row, 1, "▌", 1, self.colors["unread"])
             when = short_time(c.last["time"])
+            if c.pinned:
+                when = "📌 " + when
             self.put(y, 3, c.title, room - width(when) - 2, fill | curses.A_BOLD)
             self.put(y, 3 + room - width(when), when, width(when), fill or curses.A_DIM)
             badge = f"{unread} new" if unread else ""
@@ -376,8 +378,8 @@ class Tui:
         if self.notice:
             self.put(y, x, self.notice, cols - x - 1, self.colors["accent"])
             return
-        hints = {"list": [("↑↓", "choose"), ("→", "open"), ("n", "new"), ("r", "retry"), ("x", "delete"),
-                          ("q", "quit")],
+        hints = {"list": [("↑↓", "choose"), ("→", "open"), ("n", "new"), ("p", "pin"), ("r", "retry"),
+                          ("x", "delete"), ("q", "quit")],
                  "compose": [("⏎", "send"), ("↑↓", "scroll"), ("←", "back"), (":", "emoji"), ("^U", "clear")],
                  "number": [("⏎", "open"), ("Esc", "cancel")]}[self.focus]
         for key, what in hints:  # whole hints only, never a cut-off one
@@ -486,6 +488,10 @@ class Tui:
             self.open()
         elif key in ("n", "\x0e"):
             self.focus, self.number, self.scroll = "number", "", 0
+        elif key == "p" and self.conversation():
+            c = self.conversation()
+            _result, error = self.client.call("Pin", "(sb)", c.key, not c.pinned)
+            self.notice = error or ("Unpinned" if c.pinned else "Pinned to the top")
         elif key == "r":
             self.retry()
         elif key == "x":

@@ -40,6 +40,7 @@ CSS = """
 .conversation.unread .snippet { opacity: 1; font-weight: bold; }
 .conversation .snippet, .conversation .when { opacity: 0.6; }
 .conversation .when { font-size: 0.85em; }
+.conversation .pin { opacity: 0.6; }
 .unread-dot { background: var(--accent-bg-color); border-radius: 4px; min-width: 8px; min-height: 8px; }
 .emoji-row { padding: 4px 8px; }
 .emoji-row .emoji { font-size: 1.3em; }
@@ -78,6 +79,12 @@ class ConversationRow(Gtk.ListBoxRow):
         last = conversation.last
         when = Gtk.Label(label=short_time(last["time"]), xalign=1)
         when.add_css_class("when")
+        top = Gtk.Box(spacing=4, halign=Gtk.Align.END)
+        if conversation.pinned:
+            pin = Gtk.Image(icon_name="view-pin-symbolic", pixel_size=12, tooltip_text="Pinned")
+            pin.add_css_class("pin")
+            top.append(pin)
+        top.append(when)
         prefix = "" if last["incoming"] else ("Not sent: " if last.get("status") == "failed" else "You: ")
         snippet = Gtk.Label(label=prefix + loose(body(last)), xalign=0, hexpand=True,
                             ellipsize=Pango.EllipsizeMode.END, single_line_mode=True)
@@ -85,7 +92,7 @@ class ConversationRow(Gtk.ListBoxRow):
         dot = Gtk.Box(valign=Gtk.Align.CENTER, halign=Gtk.Align.END, visible=unread)
         dot.add_css_class("unread-dot")
         grid.attach(name, 0, 0, 1, 1)
-        grid.attach(when, 1, 0, 1, 1)
+        grid.attach(top, 1, 0, 1, 1)
         grid.attach(snippet, 0, 1, 1, 1)
         grid.attach(dot, 1, 1, 1, 1)
         self.set_child(grid)
@@ -281,6 +288,20 @@ class Window(Adw.ApplicationWindow):
         keys.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>w"),
                                            Gtk.CallbackAction.new(lambda *_: self.close() or True)))
         self.add_controller(keys)
+        pin = Gio.SimpleAction.new("pin", GLib.VariantType("s"))
+        pin.connect("activate", lambda _a, key: self.toggle_pin(key.get_string()))
+        self.add_action(pin)
+        # Right-click or long-press a conversation for its menu
+        click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        click.connect("pressed", lambda _g, _n, x, y: self.row_menu(self.list.get_row_at_y(int(y)), x, y))
+        hold = Gtk.GestureLongPress()
+        hold.connect("pressed", lambda _g, x, y: self.row_menu(self.list.get_row_at_y(int(y)), x, y))
+        menu_key = Gtk.ShortcutController()
+        focused_row = lambda: self.list.get_focus_child() or self.list.get_selected_row()  # noqa: E731
+        menu_key.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("Menu|<Shift>F10"),
+                                               Gtk.CallbackAction.new(lambda *_: self.row_menu(focused_row()))))
+        for controller in (click, hold, menu_key):
+            self.list.add_controller(controller)
         self.connect("notify::is-active", lambda *_: self.mark_read())
         self.banner.connect("button-clicked", lambda _b: self.app.start_service())
         self.update_status()
@@ -323,6 +344,35 @@ class Window(Adw.ApplicationWindow):
         self.refresh()
         self.layout()
         self.mark_read()
+
+    # Pinning
+
+    def row_menu(self, row, x=None, y=None):
+        if row is None:
+            return False
+        conversation = next((c for c in self.app.conversations if c.key == row.key), None)
+        if conversation is None:
+            return False
+        menu = Gio.Menu()
+        item = Gio.MenuItem.new("Unpin" if conversation.pinned else "Pin to Top", None)
+        item.set_action_and_target_value("win.pin", GLib.Variant("s", row.key))
+        menu.append_item(item)
+        popover = Gtk.PopoverMenu.new_from_model(menu)
+        popover.set_parent(row)
+        popover.set_has_arrow(False)
+        if x is not None:
+            _ok, rx, ry = self.list.translate_coordinates(row, x, y)
+            rect = Gdk.Rectangle()
+            rect.x, rect.y, rect.width, rect.height = int(rx), int(ry), 1, 1
+            popover.set_pointing_to(rect)
+        popover.connect("closed", lambda p: GLib.idle_add(p.unparent))
+        popover.popup()
+        return True
+
+    def toggle_pin(self, key):
+        conversation = next((c for c in self.app.conversations if c.key == key), None)
+        if conversation:
+            self.app.call("Pin", "(sb)", key, not conversation.pinned)
 
     # Updating
 
@@ -554,7 +604,7 @@ class App(Adw.Application):
         data, _error = self.client.snapshot()
         if data:
             self.data = data
-            self.conversations = group(data["messages"])
+            self.conversations = group(data["messages"], data.get("pinned", ()))
         self.update()
         return GLib.SOURCE_REMOVE
 

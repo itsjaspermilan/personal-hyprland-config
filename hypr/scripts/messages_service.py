@@ -46,6 +46,7 @@ class Store:
             data = {}
         self.messages = {m["id"]: m for m in data.get("messages", [])}
         self.pending = sorted(data.get("pending", []), key=lambda p: p["seq"])
+        self.pinned = list(data.get("pinned", []))  # conversation keys
         self.next_seq = max((p["seq"] for p in self.pending), default=0) + 1
 
     def save_soon(self):
@@ -56,7 +57,8 @@ class Store:
         if self.save_timer:
             GLib.source_remove(self.save_timer)
             self.save_timer = 0
-        write_private(STORE, {"messages": list(self.messages.values()), "pending": self.pending})
+        write_private(STORE, {"messages": list(self.messages.values()), "pending": self.pending,
+                              "pinned": self.pinned})
         return GLib.SOURCE_REMOVE
 
     @property
@@ -84,8 +86,17 @@ class Store:
             self.save_soon()
         return new
 
+    def pin(self, key, pinned):
+        if pinned and key not in self.pinned:
+            self.pinned.append(key)
+        elif not pinned and key in self.pinned:
+            self.pinned.remove(key)
+        else:
+            return
+        self.save_soon()
+
     def conversations(self):
-        return group(self.all())
+        return group(self.all(), self.pinned)
 
 
 class Outbox:
@@ -280,7 +291,8 @@ class Service(Gio.Application):
         args = params.unpack()
         if method == "Snapshot":
             phone = self.map.phone[2] if self.map.phone else None
-            snapshot = {"state": self.map.state, "phone": phone, "messages": self.store.all()}
+            snapshot = {"state": self.map.state, "phone": phone, "messages": self.store.all(),
+                        "pinned": self.store.pinned}
             invocation.return_value(GLib.Variant("(s)", (json.dumps(snapshot),)))
             return
         if method == "Send":
@@ -295,6 +307,9 @@ class Service(Gio.Application):
             self.outbox.retry(args[0])
         elif method == "Delete":
             self.outbox.delete(args[0])
+        elif method == "Pin":
+            self.store.pin(*args)
+            self.queue_changed()
         elif method == "Viewing":
             if args[0]:
                 self.viewers[sender] = args[0]

@@ -29,6 +29,7 @@ INTERFACE_XML = f"""
     <method name="MarkRead"><arg type="s" name="conversation"/></method>
     <method name="Retry"><arg type="s" name="id"/></method>
     <method name="Delete"><arg type="s" name="id"/></method>
+    <method name="Pin"><arg type="s" name="conversation"/><arg type="b" name="pinned"/></method>
     <!-- The conversation the caller shows in a focused window ("" for none): no notifications for it -->
     <method name="Viewing"><arg type="s" name="conversation"/></method>
     <signal name="Changed"/>
@@ -142,6 +143,7 @@ class Conversation:
         self.messages = []
         self.address = ""
         self.name = ""
+        self.pinned = False
 
     @property
     def title(self):
@@ -160,8 +162,8 @@ class Conversation:
         return outgoing[-1] if outgoing and outgoing[-1].get("delivery") == "delivered" else None
 
 
-def group(messages):
-    """Conversations, newest first, each with its messages oldest first."""
+def group(messages, pinned=()):
+    """Conversations, pinned ones first, then newest first; each with its messages oldest first."""
     by_key = {}
     for m in sorted(messages, key=order_key):
         if not m["address"]:
@@ -172,7 +174,9 @@ def group(messages):
         c.address = m["address"]
         if m["name"] and conversation_key(m["name"]) != key:
             c.name = m["name"]
-    return sorted(by_key.values(), key=lambda c: max(m["time"] for m in c.messages), reverse=True)
+    for c in by_key.values():
+        c.pinned = c.key in pinned
+    return sorted(by_key.values(), key=lambda c: (c.pinned, max(m["time"] for m in c.messages)), reverse=True)
 
 
 def show_time(m, following):
