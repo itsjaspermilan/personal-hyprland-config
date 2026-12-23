@@ -240,11 +240,9 @@ hl.bind(mainMod .. " + Up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
 hl.bind("ALT + Tab",           hl.dsp.window.cycle_next({ next = false }))
 hl.bind("ALT + SHIFT + Tab",   hl.dsp.window.cycle_next())
--- Window switcher (scripts/switcher.py): hold Super, Tab cycles most recently used first, releasing Super picks
+-- Window switcher (scripts/switcher.py): hold Super, Tab cycles most recently used first, releasing Super picks (the switcher grabs the keyboard and sees the release itself; a Hyprland release bind would swallow it)
 hl.bind(mainMod .. " + Tab",         hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh next"))
 hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh prev"))
-hl.bind(mainMod .. " + Super_L",     hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh release"), { release = true })
-hl.bind(mainMod .. " + Super_R",     hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh release"), { release = true })
 
 -- Move active window around workspaces & monitors
 hl.bind(mainMod .. " + SHIFT + Up",                   hl.dsp.window.move({ direction = "u" }))
