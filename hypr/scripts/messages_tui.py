@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Messages in a terminal: a front end for the Messages service (messages_service.py) like the window
-(messages.py), with the same conversations. It starts the service if it isn't running.
+(messages.py), with the same conversations. It starts the service if it isn't running. It shows one
+screen at a time: the list of conversations, or one conversation with the text field.
 
-  List:     Up/Down or j/k choose, Enter/Tab/Right write, n new message, r retry, x delete unsent,
-            < > resize the list, PgUp/PgDn scroll, s start the service if it stopped, q quit
-  Writing:  Enter send, Esc/Tab back to the list, :code: emoji (Up/Down choose, Tab/Enter take), Ctrl+U clear
+  List:          Up/Down or j/k choose, PgUp/PgDn page, Right/Enter open, n new message, r retry, x delete
+                 unsent, s start the service if it stopped, q quit
+  Conversation:  Enter send, Up/Down/PgUp/PgDn scroll, Left at the start of the text or Esc back to the list
+                 (unsent text stays as a draft), :code: emoji (Up/Down choose, Tab/Enter take), Ctrl+U clear,
+                 Ctrl+R retry, Ctrl+X delete unsent
 """
 import contextlib
 import ctypes
@@ -31,7 +34,6 @@ from messages_core import (APP_ID, Client, body, clean_number, conversation_key,
                            group, loose, short_time, show_time, status_label, write_private)
 
 STATE = Path(GLib.get_user_cache_dir()) / APP_ID / "tui.json"
-MIN_SIDE, MAX_SIDE = 18, 60
 # libadwaita's accent colours (AdwAccentColor), picked in GNOME's org.gnome.desktop.interface accent-color
 ACCENTS = {"blue": "#3584e4", "teal": "#2190a4", "green": "#3a944a", "yellow": "#c88800", "orange": "#ed5b00",
            "red": "#e62d42", "pink": "#d56199", "purple": "#9141ac", "slate": "#6f8396"}
@@ -102,9 +104,9 @@ class Tui:
         self.version = 0  # counts snapshots, for lines_cache
         self.lines_cache = (None, [])
         self.conversations = []
-        self.current = None  # key of the shown conversation
+        self.current = None  # key of the selected or open conversation
         self.draft_address = None  # a new number without a conversation yet
-        self.focus = "list"  # or "compose" or "number"
+        self.focus = "list"  # or "compose" (a conversation) or "number" (a new one)
         self.text, self.cursor = "", 0
         self.number = ""
         self.matches, self.match = [], 0
@@ -114,10 +116,11 @@ class Tui:
         self.reload_queued = False
         self.focused = True  # the terminal reports changes (focus_reporting); it was just started, so assume so
         self.viewing = None  # what the service was last told is in view
+        self.hung_up = False
         try:
-            self.side = int(json.loads(STATE.read_text())["side"])
+            self.drafts = dict(json.loads(STATE.read_text())["drafts"])  # conversation key → unsent text
         except (OSError, ValueError, KeyError, TypeError):
-            self.side = 32
+            self.drafts = {}
 
     # Data
 
@@ -154,8 +157,9 @@ class Tui:
 
     def mark_read(self):
         """Tell the service what is in view while the terminal has focus: read now, no notifications for it."""
-        c = self.conversation() if self.focused else None
-        key = c.key if c else self.current if self.focused and self.current else ""
+        open_ = self.focused and self.focus == "compose"
+        c = self.conversation() if open_ else None
+        key = c.key if c else self.current if open_ and self.current else ""
         if key != self.viewing and self.data["state"] != "gone":
             self.viewing = key
             self.client.call("Viewing", "(s)", key)
@@ -193,68 +197,86 @@ class Tui:
         screen = self.screen
         screen.erase()
         rows, cols = screen.getmaxyx()
-        if rows < 9 or cols < 40:
+        if rows < 9 or cols < 30:
             self.put(0, 0, "Messages: make the terminal bigger", cols)
             screen.refresh()
             return
-        side = max(MIN_SIDE, min(self.side, MAX_SIDE, cols - 30))
-        listing = self.focus == "list"
-        active, idle = self.colors["accent"] | curses.A_BOLD, curses.A_DIM
-        self.box(0, 0, rows - 1, side, active if listing else idle)
-        self.box(0, side, rows - 4, cols - side, idle if listing else active)
-        self.box(rows - 4, side, 3, cols - side, idle if listing else active)
-        self.draw_titles(side, cols, rows, listing)
-        self.draw_list(side, rows - 3, listing)
-        self.draw_thread(side + 2, cols - side - 4, rows - 6, rows - 5)
-        cursor = self.draw_input(side + 2, cols - side - 4, rows - 3)
+        frame = self.colors["accent"] | curses.A_BOLD
+        cursor = None
+        if self.focus == "list":
+            self.box(0, 0, rows - 1, cols, frame)
+            unread = sum(bool(c.unread()) for c in self.conversations)
+            self.label(0, 2, cols - 4, [("Messages", frame)] + ([(f"{unread} unread", self.colors["unread"])]
+                                                                 if unread else []))
+            self.draw_list(cols, rows - 2)
+        else:
+            self.box(0, 0, rows - 4, cols, curses.A_DIM)
+            self.box(rows - 4, 0, 3, cols, frame)
+            self.draw_titles(cols, rows)
+            self.draw_thread(2, cols - 4, rows - 6, rows - 5)
+            cursor = self.draw_input(2, cols - 4, rows - 3)
         self.draw_footer(cols, rows - 1)
         curses.curs_set(1 if cursor else 0)
         if cursor:
             screen.move(*cursor)
         screen.refresh()
 
-    def draw_titles(self, side, cols, rows, listing):
+    def draw_titles(self, cols, rows):
         on = self.colors["accent"] | curses.A_BOLD
-        self.label(0, 2, side - 4, [("Messages", on if listing else curses.A_BOLD)])
+        parts = [("‹ Messages", curses.A_DIM)]
         c = self.conversation()
         address = c.address if c else self.draft_address
-        if address:
+        if self.focus == "number":
+            parts.append(("New message", on))
+        elif address:
             title = c.title if c else format_number(address)
-            parts = [(title, curses.A_BOLD if listing else on)]
+            parts.append((title, on))
             if title != format_number(address):
                 parts.append((format_number(address), curses.A_DIM))
-            self.label(0, side + 2, cols - side - 4, parts)
-        prompt = "To" if self.focus == "number" else "Message"
-        self.label(rows - 4, side + 2, cols - side - 4, [(prompt, curses.A_DIM if listing else on)])
+        self.label(0, 2, cols - 4, parts)
+        self.label(rows - 4, 2, cols - 4, [("To" if self.focus == "number" else "Message", on)])
 
-    def draw_list(self, side, height, listing):
+    def draw_list(self, cols, height):
+        """Each conversation is a name line and a preview line, with a rule under it."""
         if not self.conversations:
-            self.put(2, 3, "No messages yet", side - 5, curses.A_DIM)
+            self.put(2, 3, "No messages yet (n writes one)", cols - 5, curses.A_DIM)
             return
         index = next((i for i, c in enumerate(self.conversations) if c.key == self.current), 0)
-        per = 2
+        per = 3
         first = max(0, index - height // per + 1)
+        room = cols - 6  # text between the bar column and the frame, with a space each side
         y = 1
-        for c in self.conversations[first:]:
-            if y + 1 >= 1 + height:
+        for i, c in enumerate(self.conversations[first:], start=first):
+            if y + 1 > height:
                 break
             selected = c.key == self.current
-            unread = bool(c.unread())
-            # The selection is a filled bar while the list has the keys, and just a marker while writing
-            attr = self.colors["selected"] if selected and listing else 0
-            if selected and listing:
+            unread = len(c.unread())
+            fill = self.colors["selected"] if selected else 0
+            if selected:
                 for row in (y, y + 1):
-                    self.put(row, 1, " " * (side - 2), side - 2, attr)
-            elif selected or unread:  # a bar on the left: accent for the open one, red for unread ones
+                    self.put(row, 1, " " * (cols - 2), cols - 2, fill)
+            elif unread:
                 for row in (y, y + 1):
-                    self.put(row, 1, "▌", 1, self.colors["accent" if selected else "unread"])
+                    self.put(row, 1, "▌", 1, self.colors["unread"])
             when = short_time(c.last["time"])
-            self.put(y, 2, c.title, side - width(when) - 5, attr | curses.A_BOLD)
-            self.put(y, side - width(when) - 2, when, width(when), attr or curses.A_DIM)
-            last = c.last
-            prefix = "" if last["incoming"] else ("Not sent: " if last.get("status") == "failed" else "You: ")
-            self.put(y + 1, 2, prefix + loose(body(last)), side - 4,
-                     attr | (curses.A_BOLD if unread else 0 if attr else curses.A_DIM))
+            self.put(y, 3, c.title, room - width(when) - 2, fill | curses.A_BOLD)
+            self.put(y, 3 + room - width(when), when, width(when), fill or curses.A_DIM)
+            badge = f"{unread} new" if unread else ""
+            if badge:
+                self.put(y + 1, 3 + room - width(badge), badge, width(badge),
+                         fill | curses.A_BOLD if selected else self.colors["unread"] | curses.A_BOLD)
+            preview_room = room - (width(badge) + 2 if badge else 0)
+            draft = self.drafts.get(c.key)
+            if draft:
+                self.put(y + 1, 3, "Draft: ", preview_room, fill | curses.A_BOLD if selected else self.colors["warn"])
+                self.put(y + 1, 10, loose(draft), preview_room - 7, fill or curses.A_DIM)
+            else:
+                last = c.last
+                prefix = "" if last["incoming"] else ("Not sent: " if last.get("status") == "failed" else "You: ")
+                self.put(y + 1, 3, prefix + loose(body(last)), preview_room,
+                         fill or (0 if unread else curses.A_DIM))
+            if y + 2 <= height and i + 1 < len(self.conversations):
+                self.put(y + 2, 3, "─" * room, room, curses.A_DIM)
             y += per
 
     def thread_lines(self, room):
@@ -296,17 +318,18 @@ class Tui:
                 clock = datetime.fromtimestamp(m["time"]).strftime("%H:%M")
                 meta = status or (f"Delivered · {clock}" if m is delivered else clock)
                 if m.get("status") == "failed":
-                    meta += "  (r retry, x delete)"
+                    meta += "  (^R retry, ^X delete)"
                 elif m.get("status") == "queued":
-                    meta += "  (x delete)"
+                    meta += "  (^X delete)"
                 lines.append((1 if m["incoming"] else room - width(meta) - 2, meta,
                               curses.A_DIM | (self.colors["warn"] if m.get("status") == "failed" else 0)))
         return lines
 
     def draw_thread(self, x, room, height, bottom):
-        lines = self.thread_lines(room)
+        lines = [] if self.focus == "number" else self.thread_lines(room)
         if not lines:
-            message = "Write the first message below" if self.draft_address else "No conversation selected"
+            message = {"number": "Type the phone number below"}.get(
+                self.focus, "Write the first message below" if self.draft_address else "No conversation selected")
             self.put(2, x + (room - width(message)) // 2, message, room, curses.A_DIM)
             return
         self.scroll = max(0, min(self.scroll, len(lines) - height))
@@ -319,7 +342,7 @@ class Tui:
             self.label(bottom, x + room - width(more) - 2, width(more) + 2, [(more, self.colors["accent"])])
 
     def draw_input(self, x, room, y):
-        """The text field; returns where the cursor goes, or None while the list has the keys."""
+        """The text field; returns where the cursor goes."""
         if self.focus == "number":
             label, text, cursor = "", self.number, len(self.number)
         else:
@@ -330,8 +353,7 @@ class Tui:
                     "compose": "Text message  (:code: for emoji)"}.get(self.focus, "Enter to write")
             if not (self.conversation() or self.draft_address or self.focus == "number"):
                 text = ""
-        listing = self.focus == "list"
-        self.put(y, x, label, room, curses.A_DIM if listing else self.colors["accent"] | curses.A_BOLD)
+        self.put(y, x, label, room, self.colors["accent"] | curses.A_BOLD)
         avail = room - width(label) - 1
         start = 0
         if not placeholder:  # keep the cursor in view on long texts
@@ -340,7 +362,7 @@ class Tui:
         self.put(y, x + width(label), fit(text[start:], avail), avail, curses.A_DIM if placeholder else 0)
         if self.matches and self.focus == "compose":
             self.draw_matches(x, room, y - 3)
-        return None if listing else (y, x + width(label) + (0 if placeholder else width(text[start:cursor])))
+        return y, x + width(label) + (0 if placeholder else width(text[start:cursor]))
 
     def draw_footer(self, cols, y):
         state = self.data["state"]
@@ -354,9 +376,9 @@ class Tui:
         if self.notice:
             self.put(y, x, self.notice, cols - x - 1, self.colors["accent"])
             return
-        hints = {"list": [("⏎", "write"), ("n", "new"), ("r", "retry"), ("x", "delete"), ("<>", "resize"),
+        hints = {"list": [("↑↓", "choose"), ("→", "open"), ("n", "new"), ("r", "retry"), ("x", "delete"),
                           ("q", "quit")],
-                 "compose": [("⏎", "send"), ("Esc", "back to list"), (":", "emoji"), ("^U", "clear")],
+                 "compose": [("⏎", "send"), ("↑↓", "scroll"), ("←", "back"), (":", "emoji"), ("^U", "clear")],
                  "number": [("⏎", "open"), ("Esc", "cancel")]}[self.focus]
         for key, what in hints:  # whole hints only, never a cut-off one
             if x + width(key) + 1 + width(what) > cols - 1:
@@ -404,8 +426,12 @@ class Tui:
         if key == curses.KEY_RESIZE:
             return
         if key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
-            page = max(1, self.screen.getmaxyx()[0] - 6)
-            self.scroll = max(0, self.scroll + (page if key == curses.KEY_PPAGE else -page))
+            rows = self.screen.getmaxyx()[0]
+            up = key == curses.KEY_PPAGE
+            if self.focus == "list":
+                self.select(max(1, (rows - 2) // 3) * (-1 if up else 1))
+            else:
+                self.scroll = max(0, self.scroll + max(1, rows - 7) * (1 if up else -1))
             return
         {"list": self.list_key, "compose": self.compose_key, "number": self.number_key}[self.focus](key)
 
@@ -414,13 +440,34 @@ class Tui:
             return
         index = next((i for i, c in enumerate(self.conversations) if c.key == self.current), -1)
         index = max(0, min(len(self.conversations) - 1, index + step))
-        self.current, self.draft_address, self.scroll = self.conversations[index].key, None, 0
-        self.text, self.cursor = "", 0
+        self.current, self.draft_address = self.conversations[index].key, None
+
+    def open(self):
+        """Show the selected conversation, with its draft in the text field."""
+        if not (self.conversation() or self.draft_address):
+            return
+        self.focus, self.scroll = "compose", 0
+        self.text = self.drafts.pop(self.current, "")
+        self.cursor = len(self.text)
+        self.matches = []
+        self.save_drafts()
         self.mark_read()
 
-    def resize_side(self, step):
-        self.side = max(MIN_SIDE, min(MAX_SIDE, self.side + step))
-        write_private(STATE, {"side": self.side})
+    def back(self):
+        """Back to the list; text not sent yet stays as the conversation's draft."""
+        if self.focus == "compose" and self.text.strip():
+            if self.conversation():
+                self.drafts[self.current] = self.text
+                self.save_drafts()
+            else:  # a new number with nothing sent has no place in the list to keep it
+                self.notice = "Draft not kept: this conversation has no messages yet"
+        if self.focus != "list" and not self.conversation() and self.conversations:
+            self.current, self.draft_address = self.conversations[0].key, None
+        self.focus, self.text, self.cursor, self.matches = "list", "", 0, []
+        self.mark_read()
+
+    def save_drafts(self):
+        write_private(STATE, {"drafts": self.drafts})
 
     def unsent(self, statuses):
         c = self.conversation()
@@ -436,31 +483,31 @@ class Tui:
         elif key in (curses.KEY_END, "G"):
             self.select(len(self.conversations))
         elif key in ("\n", "\r", curses.KEY_ENTER, "\t", curses.KEY_RIGHT, "l", "i"):
-            if self.conversation() or self.draft_address:
-                self.focus = "compose"
-                self.mark_read()
+            self.open()
         elif key in ("n", "\x0e"):
-            self.focus, self.number = "number", ""
-        elif key == "<":
-            self.resize_side(-2)
-        elif key == ">":
-            self.resize_side(2)
+            self.focus, self.number, self.scroll = "number", "", 0
         elif key == "r":
-            failed = self.unsent(("failed",))
-            for m in failed:  # oldest first, so they still go out in order
-                self.client.call("Retry", "(s)", m["id"])
-            self.notice = f"Retrying {len(failed)}" if failed else "Nothing to retry"
+            self.retry()
         elif key == "x":
-            unsent = self.unsent(("failed", "queued"))
-            if unsent:
-                self.client.call("Delete", "(s)", unsent[-1]["id"])
-                self.notice = "Deleted the last unsent message"
-            else:
-                self.notice = "Nothing unsent to delete"
+            self.delete_unsent()
         elif key == "s" and self.data["state"] == "gone":
             self.notice = "Starting the service…" if self.client.start() else "The service won't start"
         elif key in ("q", "\x11"):
             self.loop.quit()
+
+    def retry(self):
+        failed = self.unsent(("failed",))
+        for m in failed:  # oldest first, so they still go out in order
+            self.client.call("Retry", "(s)", m["id"])
+        self.notice = f"Retrying {len(failed)}" if failed else "Nothing to retry"
+
+    def delete_unsent(self):
+        unsent = self.unsent(("failed", "queued"))
+        if unsent:
+            self.client.call("Delete", "(s)", unsent[-1]["id"])
+            self.notice = "Deleted the last unsent message"
+        else:
+            self.notice = "Nothing unsent to delete"
 
     def number_key(self, key):
         if key in ("\n", "\r", curses.KEY_ENTER):
@@ -470,9 +517,9 @@ class Tui:
                 existing = next((c for c in self.conversations if c.key == key_), None)
                 self.current = key_
                 self.draft_address = None if existing else number
-                self.focus, self.text, self.cursor, self.scroll = "compose", "", 0, 0
-        elif key == "\x1b":
-            self.focus = "list"
+                self.open()
+        elif key == "\x1b" or key == curses.KEY_LEFT and not self.number:
+            self.back()
         elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
             self.number = self.number[:-1]
         elif isinstance(key, str) and (key.isdigit() or key in "+-() "):
@@ -490,10 +537,18 @@ class Tui:
                 self.dismissed = emoji_codes.typing(self.text[:self.cursor])
                 self.matches = []
             else:
-                self.focus = "list"
+                self.back()
             return
-        if key == "\t":
-            self.focus = "list"
+        if key == curses.KEY_LEFT and self.cursor == 0:
+            self.back()
+            return
+        if key in (curses.KEY_UP, curses.KEY_DOWN):
+            self.scroll = max(0, self.scroll + (1 if key == curses.KEY_UP else -1))
+            return
+        if key == "\x12":
+            self.retry()
+        elif key == "\x18":
+            self.delete_unsent()
         elif key in ("\n", "\r", curses.KEY_ENTER):
             self.send()
         elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
@@ -576,8 +631,17 @@ class Tui:
         signal_add(GLib.PRIORITY_DEFAULT, signal.SIGWINCH, self.on_resize)
         signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: self.loop.quit() or GLib.SOURCE_REMOVE)
         signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.loop.quit() or GLib.SOURCE_REMOVE)
+        signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, self.on_hangup)
         self.reload()
         self.loop.run()
+        self.back()  # keep what was being written
+        if self.hung_up:  # the terminal is gone, so there is nothing to restore
+            os._exit(0)
+
+    def on_hangup(self):
+        self.hung_up = True
+        self.loop.quit()
+        return GLib.SOURCE_REMOVE
 
     def make_colors(self):
         """The system accent with white text on it, like the window; incoming bubbles inverted, so they read on
