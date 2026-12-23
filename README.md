@@ -135,7 +135,8 @@ which also starts it on demand):
   Ctrl+N starts a new conversation, Ctrl+W closes the window.
 - the terminal version, `messages` (`messages_tui.py`): Up/Down or j/k choose a conversation, Enter writes,
   Enter sends, Esc goes back, n starts a new conversation, r retries what failed, x deletes the last unsent
-  message, < and > resize the list, q quits.
+  message, < and > resize the list, q quits. The pane with the keys is framed in the accent colour (GNOME's
+  accent colour, like the window, following changes live); unread conversations have a red bar.
 
 Both turn Slack-style codes into emoji: `:fire:` becomes 🔥 as the second colon is typed, and after `:` and two
 letters a list of matches comes up (Up/Down, Tab or Enter to take it, Esc to close). The codes are Slack's names

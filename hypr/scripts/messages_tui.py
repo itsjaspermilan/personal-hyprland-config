@@ -18,7 +18,7 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 try:  # GLib 2.80 moved the Unix sources; the old names print warnings over the screen
     from gi.repository import GLibUnix
@@ -31,6 +31,11 @@ from messages_core import (APP_ID, Client, body, clean_number, conversation_key,
 
 STATE = Path(GLib.get_user_cache_dir()) / APP_ID / "tui.json"
 MIN_SIDE, MAX_SIDE = 18, 60
+# libadwaita's accent colours (AdwAccentColor), picked in GNOME's org.gnome.desktop.interface accent-color
+ACCENTS = {"blue": "#3584e4", "teal": "#2190a4", "green": "#3a944a", "yellow": "#c88800", "orange": "#ed5b00",
+           "red": "#e62d42", "pink": "#d56199", "purple": "#9141ac", "slate": "#6f8396"}
+# Palette entries redefined as the accent and white while the TUI runs; the terminal gets its own back on exit
+ACCENT_SLOT, WHITE_SLOT = 200, 201
 
 _libc = ctypes.CDLL(None)
 _libc.wcwidth.argtypes = [ctypes.c_wchar]
@@ -83,6 +88,10 @@ class Tui:
         self.screen = screen
         self.loop = GLib.MainLoop()
         self.client = Client(self.queue_reload, self.on_presence)
+        source = Gio.SettingsSchemaSource.get_default()
+        schema = source and source.lookup("org.gnome.desktop.interface", True)
+        self.settings = Gio.Settings.new("org.gnome.desktop.interface") if schema and schema.has_key("accent-color") \
+            else None
         self.data = {"state": "disconnected", "phone": None, "messages": []}
         self.conversations = []
         self.current = None  # key of the shown conversation
@@ -227,12 +236,11 @@ class Tui:
             if selected and listing:
                 for row in (y, y + 1):
                     self.put(row, 1, " " * (side - 2), side - 2, attr)
-            elif selected:
+            elif selected or unread:  # a bar on the left: accent for the open one, red for unread ones
                 for row in (y, y + 1):
-                    self.put(row, 1, "▌", 1, self.colors["accent"])
+                    self.put(row, 1, "▌", 1, self.colors["accent" if selected else "unread"])
             when = short_time(c.last["time"])
-            self.put(y, 2, ("● " if unread else "") + c.title, side - width(when) - 5,
-                     attr | curses.A_BOLD | (self.colors["accent"] if unread and not selected else 0))
+            self.put(y, 2, c.title, side - width(when) - 5, attr | curses.A_BOLD)
             self.put(y, side - width(when) - 2, when, width(when), attr or curses.A_DIM)
             last = c.last
             prefix = "" if last["incoming"] else ("Not sent: " if last.get("status") == "failed" else "You: ")
@@ -541,6 +549,7 @@ class Tui:
         self.screen.nodelay(True)
         self.screen.keypad(True)
         self.colors = self.make_colors()
+        self.follow_accent()
         self.put(0, 1, "Starting Messages…", 40)
         self.screen.refresh()
         if not self.client.start():
@@ -555,19 +564,37 @@ class Tui:
         self.loop.run()
 
     def make_colors(self):
-        """Blue like the desktop's accent; incoming bubbles inverted, readable on light and dark themes."""
-        pairs = {"accent": (curses.COLOR_BLUE, -1), "warn": (curses.COLOR_RED, -1), "ok": (curses.COLOR_GREEN, -1),
-                 "out": (curses.COLOR_WHITE, curses.COLOR_BLUE), "failed": (curses.COLOR_WHITE, curses.COLOR_RED),
-                 "selected": (curses.COLOR_WHITE, curses.COLOR_BLUE)}
+        """The system accent with white text on it, like the window; incoming bubbles inverted, so they read on
+        light and dark themes. Terminals that can't redefine colours get their own blue and bright white."""
+        if not curses.has_colors():
+            return {"accent": curses.A_BOLD, "warn": curses.A_BOLD, "unread": curses.A_BOLD, "ok": curses.A_BOLD, "out": curses.A_REVERSE,
+                    "failed": curses.A_REVERSE, "selected": curses.A_REVERSE, "in": curses.A_REVERSE}
+        self.own_palette = curses.can_change_color() and curses.COLORS > WHITE_SLOT
+        if self.own_palette:
+            accent, white = ACCENT_SLOT, WHITE_SLOT
+            curses.init_color(white, 1000, 1000, 1000)
+            self.set_accent()
+        else:
+            accent, white = curses.COLOR_BLUE, 15 if curses.COLORS >= 16 else curses.COLOR_WHITE
+        pairs = {"accent": (accent, -1), "warn": (curses.COLOR_RED, -1), "ok": (curses.COLOR_GREEN, -1),
+                 "unread": (curses.COLOR_RED, -1),
+                 "out": (white, accent), "failed": (white, curses.COLOR_RED), "selected": (white, accent)}
         colors = {}
         for n, (name, (fg, bg)) in enumerate(pairs.items(), start=1):
-            if curses.has_colors():
-                curses.init_pair(n, fg, bg)
-                colors[name] = curses.color_pair(n)
-            else:
-                colors[name] = curses.A_REVERSE if bg != -1 else curses.A_BOLD
-        colors["in"] = curses.A_REVERSE  # the terminal's own colours swapped: readable on light and dark themes
+            curses.init_pair(n, fg, bg)
+            colors[name] = curses.color_pair(n)
+        colors["in"] = curses.A_REVERSE
         return colors
+
+    def set_accent(self):
+        name = self.settings.get_string("accent-color") if self.settings else "blue"
+        rgb = ACCENTS.get(name, ACCENTS["blue"])
+        curses.init_color(ACCENT_SLOT, *(int(rgb[i:i + 2], 16) * 1000 // 255 for i in (1, 3, 5)))
+
+    def follow_accent(self):
+        """Redraw in the new accent when it changes in Settings."""
+        if self.settings and getattr(self, "own_palette", False):
+            self.settings.connect("changed::accent-color", lambda *_: (self.set_accent(), self.draw()))
 
 
 @contextlib.contextmanager
@@ -577,8 +604,8 @@ def focus_reporting():
     sys.__stdout__.flush()
     try:
         yield
-    finally:
-        sys.__stdout__.write("\x1b[?1004l")
+    finally:  # also give the terminal back the palette entries the accent and white took over
+        sys.__stdout__.write(f"\x1b[?1004l\x1b]104;{ACCENT_SLOT};{WHITE_SLOT}\x1b\\")
         sys.__stdout__.flush()
 
 
