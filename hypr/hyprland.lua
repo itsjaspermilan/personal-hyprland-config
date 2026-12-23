@@ -110,6 +110,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("~/.config/hypr/scripts/theme.sh apply") -- light/dark theme; also starts ironbar
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
     hl.exec_cmd("~/.config/hypr/scripts/messages_service.py") -- texts from the phone over Bluetooth, with notifications
+    hl.exec_cmd("~/.config/hypr/scripts/switcher.py daemon") -- Super+Tab window switcher and its previews
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")
@@ -239,8 +240,11 @@ hl.bind(mainMod .. " + Up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
 hl.bind("ALT + Tab",           hl.dsp.window.cycle_next({ next = false }))
 hl.bind("ALT + SHIFT + Tab",   hl.dsp.window.cycle_next())
-hl.bind(mainMod .. " + Tab",   hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-cycle.sh next"))
-hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-cycle.sh prev"))
+-- Window switcher (scripts/switcher.py): hold Super, Tab cycles most recently used first, releasing Super picks
+hl.bind(mainMod .. " + Tab",         hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh next"))
+hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh prev"))
+hl.bind(mainMod .. " + Super_L",     hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh release"), { release = true })
+hl.bind(mainMod .. " + Super_R",     hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh release"), { release = true })
 
 -- Move active window around workspaces & monitors
 hl.bind(mainMod .. " + SHIFT + Up",                   hl.dsp.window.move({ direction = "u" }))

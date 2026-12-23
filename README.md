@@ -41,9 +41,11 @@ next reload.
     phone. `messages.py` is its window and `messages_tui.py` its terminal version; `messages_core.py` is what they
     share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
+  - `switcher.py` (with `switcher.sh` as the key glue): the Super+Tab window switcher, a resident process that
+    also keeps the window previews (grim captures of the focused window) in `$XDG_RUNTIME_DIR`
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
-  - `clipboard.sh`, `screenshot.sh`, `ws-cycle.sh`, `ws-goto.sh`, `ssh-add-kwallet.sh`: small helpers
+  - `clipboard.sh`, `screenshot.sh`, `ws-goto.sh`, `ws-move.sh`, `ssh-add-kwallet.sh`: small helpers
 - `ironbar/`: the bar (GTK4, so it renders at the real fractional scale); `style.css` is the layout,
   `light.css`/`dark.css` the colours, `status.sh` feeds the control icons
 - `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
@@ -91,8 +93,9 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+Q, Super+Escape | close window, kill window |
 | Super+F, Super+D, Super+Alt+Space, Super+J | fullscreen, maximise, float, toggle split |
 | Super+arrows, Super+Shift+arrows | focus, move window |
-| Super+1–9/0, Super+Shift+1–3 | go to workspace N (a new one only right after the last), move window to workspace 1–3 |
-| Super+Tab, Super+Ctrl+Left/Right | next workspace |
+| Super+1–9/0, Super+Shift+1–9/0 | go to workspace N, move the window there (a new one only right after the last) |
+| Super+Tab, Super+Shift+Tab | window switcher: hold Super, Tab cycles windows most recently used first with previews and app icons, release Super to switch (a quick tap jumps to the previous window) |
+| Super+Ctrl+Left/Right | next workspace |
 | Super+S, Super+Shift+S | scratchpad, move window to it |
 | Super+M, Super+Alt+C | control panel, its Session tab |
 | Super+V | clipboard history |
