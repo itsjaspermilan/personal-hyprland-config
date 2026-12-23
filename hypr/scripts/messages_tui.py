@@ -154,67 +154,90 @@ class Tui:
         with contextlib.suppress(curses.error):  # writing the bottom-right cell raises after drawing it
             self.screen.addstr(y, x, text, attr)
 
+    def box(self, y, x, h, w, attr):
+        """A rounded frame; the active pane's is in the accent colour, the others are dim."""
+        self.put(y, x, "╭" + "─" * (w - 2) + "╮", w, attr)
+        for row in range(y + 1, y + h - 1):
+            self.put(row, x, "│", 1, attr)
+            self.put(row, x + w - 1, "│", 1, attr)
+        self.put(y + h - 1, x, "╰" + "─" * (w - 2) + "╯", w, attr)
+
+    def label(self, y, x, room, parts):
+        """Text set into a frame's border: [(text, attr), ...], padded with a space each side."""
+        for text, attr in parts:
+            if room < 4:
+                return
+            text = fit(f" {text} ", room)
+            self.put(y, x, text, room, attr)
+            x, room = x + width(text), room - width(text)
+
     def draw(self):
         screen = self.screen
         screen.erase()
         rows, cols = screen.getmaxyx()
-        if rows < 6 or cols < 40:
+        if rows < 9 or cols < 40:
             self.put(0, 0, "Messages: make the terminal bigger", cols)
             screen.refresh()
             return
         side = max(MIN_SIDE, min(self.side, MAX_SIDE, cols - 30))
-        right, room = side + 1, cols - side - 1
-        self.draw_header(side, right, room)
-        for y in range(1, rows - 1):
-            self.put(y, side, "│", 1, curses.A_DIM)
-        self.draw_list(side, rows - 3)
-        self.draw_thread(right, room, rows - 4)
-        self.draw_bottom(side, right, room, rows)
+        listing = self.focus == "list"
+        active, idle = self.colors["accent"] | curses.A_BOLD, curses.A_DIM
+        self.box(0, 0, rows - 1, side, active if listing else idle)
+        self.box(0, side, rows - 4, cols - side, idle if listing else active)
+        self.box(rows - 4, side, 3, cols - side, idle if listing else active)
+        self.draw_titles(side, cols, rows, listing)
+        self.draw_list(side, rows - 3, listing)
+        self.draw_thread(side + 2, cols - side - 4, rows - 6, rows - 5)
+        cursor = self.draw_input(side + 2, cols - side - 4, rows - 3)
+        self.draw_footer(cols, rows - 1)
+        curses.curs_set(1 if cursor else 0)
+        if cursor:
+            screen.move(*cursor)
         screen.refresh()
 
-    def draw_header(self, side, right, room):
-        state = self.data["state"]
-        phone = self.data.get("phone") or "phone"
-        status = {"connected": phone, "connecting": f"connecting to {phone}…", "unpaired": "no phone paired",
-                  "gone": "service not running (s starts it)"}.get(state, f"{phone} not connected")
-        self.put(0, 1, "Messages", side - 1, curses.A_BOLD)
-        self.put(0, 10, status, side - 11, curses.A_DIM if state == "connected" else self.colors["warn"])
+    def draw_titles(self, side, cols, rows, listing):
+        on = self.colors["accent"] | curses.A_BOLD
+        self.label(0, 2, side - 4, [("Messages", on if listing else curses.A_BOLD)])
         c = self.conversation()
         address = c.address if c else self.draft_address
         if address:
             title = c.title if c else format_number(address)
-            self.put(0, right + 1, title, room - 2, curses.A_BOLD)
+            parts = [(title, curses.A_BOLD if listing else on)]
             if title != format_number(address):
-                self.put(0, right + 2 + width(title), format_number(address), room - 3 - width(title),
-                         curses.A_DIM)
-        self.put(1, 0, "─" * side, side, curses.A_DIM)
-        self.put(1, side, "┼" + "─" * room, room + 1, curses.A_DIM)
+                parts.append((format_number(address), curses.A_DIM))
+            self.label(0, side + 2, cols - side - 4, parts)
+        prompt = "To" if self.focus == "number" else "Message"
+        self.label(rows - 4, side + 2, cols - side - 4, [(prompt, curses.A_DIM if listing else on)])
 
-    def draw_list(self, side, height):
+    def draw_list(self, side, height, listing):
         if not self.conversations:
-            self.put(3, 2, "No messages yet", side - 3, curses.A_DIM)
+            self.put(2, 3, "No messages yet", side - 5, curses.A_DIM)
             return
         index = next((i for i, c in enumerate(self.conversations) if c.key == self.current), 0)
         per = 2
         first = max(0, index - height // per + 1)
-        y = 2
+        y = 1
         for c in self.conversations[first:]:
-            if y + 1 >= 2 + height:
+            if y + 1 >= 1 + height:
                 break
             selected = c.key == self.current
             unread = bool(c.unread())
-            attr = self.colors["selected"] if selected else 0
-            if selected:
+            # The selection is a filled bar while the list has the keys, and just a marker while writing
+            attr = self.colors["selected"] if selected and listing else 0
+            if selected and listing:
                 for row in (y, y + 1):
-                    self.put(row, 0, " " * side, side, attr)
+                    self.put(row, 1, " " * (side - 2), side - 2, attr)
+            elif selected:
+                for row in (y, y + 1):
+                    self.put(row, 1, "▌", 1, self.colors["accent"])
             when = short_time(c.last["time"])
-            self.put(y, 1, ("● " if unread else "") + c.title, side - width(when) - 3,
+            self.put(y, 2, ("● " if unread else "") + c.title, side - width(when) - 5,
                      attr | curses.A_BOLD | (self.colors["accent"] if unread and not selected else 0))
-            self.put(y, side - width(when) - 1, when, width(when), attr | curses.A_DIM)
+            self.put(y, side - width(when) - 2, when, width(when), attr or curses.A_DIM)
             last = c.last
             prefix = "" if last["incoming"] else ("Not sent: " if last.get("status") == "failed" else "You: ")
-            self.put(y + 1, 1, prefix + loose(body(last)), side - 2,
-                     attr | (curses.A_BOLD if unread else curses.A_DIM))
+            self.put(y + 1, 2, prefix + loose(body(last)), side - 4,
+                     attr | (curses.A_BOLD if unread else 0 if attr else curses.A_DIM))
             y += per
 
     def thread_lines(self, room):
@@ -256,62 +279,75 @@ class Tui:
                               curses.A_DIM | (self.colors["warn"] if m.get("status") == "failed" else 0)))
         return lines
 
-    def draw_thread(self, right, room, height):
+    def draw_thread(self, x, room, height, bottom):
         lines = self.thread_lines(room)
         if not lines:
             message = "Write the first message below" if self.draft_address else "No conversation selected"
-            self.put(3, right + (room - len(message)) // 2, message, room, curses.A_DIM)
+            self.put(2, x + (room - width(message)) // 2, message, room, curses.A_DIM)
             return
         self.scroll = max(0, min(self.scroll, len(lines) - height))
         end = len(lines) - self.scroll
-        for y, (indent, text, attr) in enumerate(lines[max(0, end - height):end], start=2):
+        for y, (indent, text, attr) in enumerate(lines[max(0, end - height):end], start=1):
             if indent is not None:
-                self.put(y, right + max(indent, 0), text, room - max(indent, 0), attr)
+                self.put(y, x + max(indent, 0), text, room - max(indent, 0), attr)
         if self.scroll:
-            self.put(2, right + room - 12, f" ↑ {self.scroll} more ", 12, curses.A_REVERSE)
+            more = f"↓ {self.scroll} more"
+            self.label(bottom, x + room - width(more) - 2, width(more) + 2, [(more, self.colors["accent"])])
 
-    def draw_bottom(self, side, right, room, rows):
-        hints = {"list": ["⏎ write", "n new", "r retry", "x delete", "<> resize", "q quit"],
-                 "compose": ["⏎ send", "Esc list", ":emoji:", "^U clear"],
-                 "number": ["⏎ open", "Esc cancel"]}[self.focus]
-        hint = ""
-        for item in hints:  # whole hints only, never a cut-off one
-            if width(hint + "  " + item) > side - 2:
-                break
-            hint = f"{hint}  {item}" if hint else item
-        self.put(rows - 1, 1, self.notice or hint, side - 1, curses.A_DIM)
-        self.put(rows - 2, side, "┼" + "─" * room, room + 1, curses.A_DIM)
+    def draw_input(self, x, room, y):
+        """The text field; returns where the cursor goes, or None while the list has the keys."""
         if self.focus == "number":
-            label, text, cursor = "To: ", self.number, len(self.number)
+            label, text, cursor = "", self.number, len(self.number)
         else:
             label, text, cursor = "› ", self.text, self.cursor
-            if not text and self.focus != "compose":
-                text = "Text message" if self.conversation() or self.draft_address else ""
-        prompt_attr = self.colors["accent"] | curses.A_BOLD if self.focus != "list" else curses.A_DIM
-        self.put(rows - 1, right, label, room, prompt_attr)
+        placeholder = not text
+        if placeholder:
+            text = {"number": "Phone number",
+                    "compose": "Text message  (:code: for emoji)"}.get(self.focus, "Enter to write")
+            if not (self.conversation() or self.draft_address or self.focus == "number"):
+                text = ""
+        listing = self.focus == "list"
+        self.put(y, x, label, room, curses.A_DIM if listing else self.colors["accent"] | curses.A_BOLD)
         avail = room - width(label) - 1
-        # Keep the cursor in view on long texts
         start = 0
-        while width(text[start:cursor]) > avail:
-            start += 1
-        shown = fit(text[start:], avail)
-        self.put(rows - 1, right + width(label), shown,
-                 avail, curses.A_DIM if self.focus == "list" and not self.text else 0)
+        if not placeholder:  # keep the cursor in view on long texts
+            while width(text[start:cursor]) > avail:
+                start += 1
+        self.put(y, x + width(label), fit(text[start:], avail), avail, curses.A_DIM if placeholder else 0)
         if self.matches and self.focus == "compose":
-            self.draw_matches(right, room, rows)
-        if self.focus == "list":
-            curses.curs_set(0)
-        else:
-            curses.curs_set(1)
-            self.screen.move(rows - 1, right + width(label) + width(text[start:cursor]))
+            self.draw_matches(x, room, y - 3)
+        return None if listing else (y, x + width(label) + (0 if placeholder else width(text[start:cursor])))
 
-    def draw_matches(self, right, room, rows):
-        box = min(room - 2, 40)
+    def draw_footer(self, cols, y):
+        state = self.data["state"]
+        phone = self.data.get("phone") or "phone"
+        status = {"connected": phone, "connecting": f"connecting to {phone}…", "unpaired": "no phone paired",
+                  "gone": "service not running (s starts it)"}.get(state, f"{phone} not connected")
+        good = state == "connected"
+        self.put(y, 1, "●", 1, self.colors["ok" if good else "warn"])
+        self.put(y, 3, status, cols - 4, curses.A_DIM if good else self.colors["warn"])
+        x = 3 + width(status) + 3
+        if self.notice:
+            self.put(y, x, self.notice, cols - x - 1, self.colors["accent"])
+            return
+        hints = {"list": [("⏎", "write"), ("n", "new"), ("r", "retry"), ("x", "delete"), ("<>", "resize"),
+                          ("q", "quit")],
+                 "compose": [("⏎", "send"), ("Esc", "back to list"), (":", "emoji"), ("^U", "clear")],
+                 "number": [("⏎", "open"), ("Esc", "cancel")]}[self.focus]
+        for key, what in hints:  # whole hints only, never a cut-off one
+            if x + width(key) + 1 + width(what) > cols - 1:
+                break
+            self.put(y, x, key, width(key), curses.A_BOLD)
+            self.put(y, x + width(key) + 1, what, width(what), curses.A_DIM)
+            x += width(key) + width(what) + 3
+
+    def draw_matches(self, x, room, bottom):
+        box = min(room, 40)
         for i, (code, emoji) in enumerate(reversed(self.matches)):
             index = len(self.matches) - 1 - i
             attr = self.colors["selected"] if index == self.match else curses.A_REVERSE
             line = f" {emoji}  :{code}:"
-            self.put(rows - 3 - i, right + 1, line + " " * (box - width(line)), box, attr)
+            self.put(bottom - i, x, line + " " * (box - width(line)), box, attr)
 
     # Input
 
@@ -520,7 +556,7 @@ class Tui:
 
     def make_colors(self):
         """Blue like the desktop's accent; incoming bubbles inverted, readable on light and dark themes."""
-        pairs = {"accent": (curses.COLOR_BLUE, -1), "warn": (curses.COLOR_RED, -1),
+        pairs = {"accent": (curses.COLOR_BLUE, -1), "warn": (curses.COLOR_RED, -1), "ok": (curses.COLOR_GREEN, -1),
                  "out": (curses.COLOR_WHITE, curses.COLOR_BLUE), "failed": (curses.COLOR_WHITE, curses.COLOR_RED),
                  "selected": (curses.COLOR_WHITE, curses.COLOR_BLUE)}
         colors = {}
