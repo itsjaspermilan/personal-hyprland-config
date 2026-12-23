@@ -22,6 +22,17 @@ link "$here/kitty/light.conf"       ~/.config/kitty/light-theme.auto.conf
 link "$here/kitty/light.conf"       ~/.config/kitty/no-preference-theme.auto.conf
 link "$here/kitty/dark.conf"        ~/.config/kitty/dark-theme.auto.conf
 
+# Firefox's translucent chrome goes into the profile Firefox starts with (installs.ini's Default=). Firefox 147+
+# keeps profiles in ~/.config/mozilla/firefox, older versions in ~/.mozilla/firefox.
+for ff in ~/.config/mozilla/firefox ~/.mozilla/firefox; do
+  [ -f "$ff/installs.ini" ] || continue
+  profile=$(sed -n 's/^Default=//p' "$ff/installs.ini" | head -n 1)
+  [ -n "$profile" ] && [ -d "$ff/$profile" ] || continue
+  link "$here/firefox/userChrome.css" "$ff/$profile/chrome/userChrome.css"
+  link "$here/firefox/user.js"        "$ff/$profile/user.js"
+  break
+done
+
 # GTK4's "automatic" font rendering hints glyphs at the unscaled size, so at scale 1.25 the top row of capitals
 # (T, D, P...) comes out faint. Manual rendering with slight hinting hints at the real pixel size.
 if command -v gsettings >/dev/null; then

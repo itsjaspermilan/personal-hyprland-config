@@ -43,6 +43,8 @@ Because the files are symlinks, edits in the repo take effect on the next reload
 - `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
   off 30 s later
 - `mako/`, `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
+- `firefox/`: `userChrome.css` (translucent toolbar and tab sidebar) and the `user.js` prefs it needs; `install.sh`
+  links both into the default Firefox profile
 - `qt/`: Adwaita palettes for qt6ct and KDE apps (`kdeglobals` colour groups)
 - `wallpapers/gen_wallpaper.py`: generates the gradient wallpapers, a light and a dark variant of each (no
   binaries in the repo)
@@ -62,6 +64,14 @@ colour files for mako (`~/.config/mako/theme.conf`) and hyprlock
 Wallpapers: calm, ember, lagoon, meadow, aurora and sunset, each with a light and a dark variant in
 `~/Pictures/Wallpapers`. `~/.config/hypr/wallpaper.png` links to the current one (hyprpaper and hyprlock use it).
 Cycle with Super+Shift+W, the panel's Session tab or `theme.sh wallpaper next|prev|<name>`.
+
+## Firefox
+
+The toolbar and tab sidebar are translucent (Adwaita colours, light or dark following the system), so the window
+blur shows through; pages stay opaque. Two prefs in `firefox/user.js` make it work:
+`toolkit.legacyUserProfileCustomizations.stylesheets` loads `userChrome.css`, and `widget.transparent-windows`
+gives the window an alpha channel. Restart Firefox after installing. To undo, delete `user.js` and
+`chrome/userChrome.css` from the profile and reset both prefs in `about:config`.
 
 ## Keys (Super = mod)
 

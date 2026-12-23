@@ -1,0 +1,38 @@
+/* Translucent Firefox chrome (toolbar and tab sidebar) in Adwaita colours, so Hyprland's blur shows through.
+   Pages stay opaque. Needs the prefs in user.js. Variable names are from Firefox 162's browser-colors.css,
+   browser-shared.css and sidebar.css; if a Firefox update makes the chrome opaque again, check those. */
+
+:root {
+  --jm-chrome-bg: rgba(250, 250, 251, 0.6);
+  --jm-chrome-bg-inactive: rgba(250, 250, 251, 0.8);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --jm-chrome-bg: rgba(34, 34, 38, 0.55);
+    --jm-chrome-bg-inactive: rgba(34, 34, 38, 0.75);
+  }
+}
+
+/* One tinted layer behind everything; the toolbars and sidebar on top of it are clear */
+:root#main-window {
+  appearance: none !important;
+  background: var(--jm-chrome-bg) !important;
+  --toolbox-background-color: transparent !important;
+  --toolbox-background-color-inactive: transparent !important;
+  --toolbar-background-color: transparent !important;
+  --sidebar-background-color: transparent !important;
+}
+:root#main-window:-moz-window-inactive {
+  background: var(--jm-chrome-bg-inactive) !important;
+}
+
+#navigator-toolbox,
+#nav-bar,
+#TabsToolbar,
+#PersonalToolbar,
+#sidebar-main,
+#sidebar-box,
+#browser {
+  appearance: none !important;
+  background: transparent !important;
+}

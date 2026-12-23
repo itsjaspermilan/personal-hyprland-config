@@ -66,6 +66,18 @@ Read `README.md` first for what everything does. This file collects the gotchas.
 - Testing "Enter copies" overwrites the user's clipboard and adds to cliphist. Save and restore it, starting
   `wl-copy` through `hyprctl dispatch` so it outlives the shell, and remove the test entry with `cliphist delete`.
 
+## Firefox
+
+- `userChrome.css` makes `#main-window` the one tinted layer and clears the toolbox/toolbar/sidebar variables
+  (`--toolbox-background-color`, `--toolbar-background-color`, `--sidebar-background-color`; names from Firefox
+  162's `browser-colors.css`/`sidebar.css` in `browser/omni.ja`). Firefox updates can rename them.
+- Without `widget.transparent-windows` the window has no alpha and the chrome renders opaque. Hyprland's
+  Firefox rule keeps opacity at 1.0 so pages aren't see-through.
+- Profiles are in `~/.config/mozilla/firefox` (Firefox 147+). Don't kill the user's Firefox. Test in a throwaway
+  instance on a headless output: `hyprctl output create headless`, then
+  `firefox --new-instance --class fftest --profile /tmp/fftest` with a window rule sending `fftest` there.
+  Remove the output afterwards.
+
 ## Screenshots and measuring
 
 - `grim -g "x,y wxh"` uses logical coordinates: the laptop screen is 1536x960 logical at scale 1.25 (1920x1200
