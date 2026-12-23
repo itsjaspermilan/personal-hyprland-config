@@ -1,0 +1,15 @@
+/* Adwaita light colours for the bar. theme.sh points ironbar at this file; the layout is in style.css. */
+@import url("style.css");
+
+:root {
+  --bar-bg: rgba(255, 255, 255, 0.7);
+  --shadow: rgba(0, 0, 6, 0.18);
+  --fg: rgba(0, 0, 6, 0.8);
+  --dim: rgba(0, 0, 6, 0.44);
+  --accent-bg: #3584e4;
+  --accent-fg: #ffffff;
+  --destructive: #c30000;
+  --destructive-bg: #e01b24;
+  --warning: #905400;
+  --popover-bg: #ffffff;
+}

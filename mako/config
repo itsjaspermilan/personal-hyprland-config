@@ -1,0 +1,31 @@
+# Colours (Adwaita light or dark) come from theme.conf, linked by hypr/scripts/theme.sh
+include=~/.config/mako/theme.conf
+font=MesloLGM Nerd Font Mono 11
+border-size=1
+border-radius=10
+padding=12
+margin=10
+width=360
+default-timeout=6000
+layer=overlay
+anchor=top-right
+
+[urgency=high]
+border-color=#e01b24
+border-size=2
+default-timeout=0
+
+# Volume/brightness popup from hypr/scripts/osd.sh: a small bar centred just below the bar
+[app-name=osd]
+anchor=top-center
+outer-margin=8,0,0,0
+width=280
+padding=14,18
+border-size=0
+border-radius=14
+progress-color=over #3584e466
+max-icon-size=24
+format=<b>%s</b>  %b
+default-timeout=1500
+ignore-timeout=1
+history=0
