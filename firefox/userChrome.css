@@ -3,8 +3,8 @@
    browser-shared.css and sidebar.css; if a Firefox update makes the chrome opaque again, check those. */
 
 :root {
-  --jm-chrome-bg: rgba(250, 250, 251, 0.6);
-  --jm-chrome-bg-inactive: rgba(250, 250, 251, 0.8);
+  --jm-chrome-bg: rgba(250, 250, 251, 0.45);
+  --jm-chrome-bg-inactive: rgba(250, 250, 251, 0.65);
 }
 @media (prefers-color-scheme: dark) {
   :root {
