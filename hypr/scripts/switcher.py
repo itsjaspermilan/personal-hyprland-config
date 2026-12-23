@@ -19,7 +19,6 @@ import os
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 ctypes.CDLL("libgtk4-layer-shell.so")  # must be loaded before libwayland-client, so before Gtk
@@ -44,7 +43,7 @@ APP_ID = "dev.jasper.switcher"
 STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / APP_ID
 FIFO = STATE_DIR / "commands"  # switcher.sh writes next / prev / commit lines here
 PREVIEW_DIR = STATE_DIR / "previews"
-CAPTURE_SECONDS = 2
+CAPTURE_SECONDS = 1  # previews are at most this old; opening never waits for a capture
 PREVIEW_SCALE = 0.4  # of the output's pixels; plenty for a 220 px wide card
 CARD_WIDTH, PREVIEW_HEIGHT, ICON_SIZE = 220, 140, 32
 SUPER = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
@@ -101,15 +100,12 @@ def capture(client):
         pass
 
 
-def capture_focused(max_age=0):
-    """Capture the focused window unless a picture newer than max_age seconds exists."""
+def capture_focused():
+    """Capture the focused window."""
     client = hyprctl_json("activewindow")
     if not client or not client.get("mapped") or client["class"] in IGNORED_CLASSES:
         return
-    if client["workspace"]["id"] < 0:  # scratchpad: may be sliding in or out
-        return
-    path = preview_path(client["address"])
-    if not path.exists() or time.time() - path.stat().st_mtime > max_age:
+    if client["workspace"]["id"] >= 0:  # not the scratchpad, which may be sliding in or out
         capture(client)
 
 
@@ -171,7 +167,7 @@ class Switcher(Gtk.Application):
 
     def tick(self):
         if not self.showing():  # the overlay would end up in the picture
-            capture_focused(max_age=CAPTURE_SECONDS - 0.5)
+            capture_focused()
             alive = {c["address"] for c in hyprctl_json("clients") or []}
             for path in PREVIEW_DIR.glob("0x*.png"):
                 if path.stem not in alive:
@@ -205,7 +201,6 @@ class Switcher(Gtk.Application):
 
     def step(self, direction):
         if not self.showing():
-            capture_focused(max_age=1)
             self.items = windows()
             if len(self.items) < 2:
                 return
