@@ -3,6 +3,10 @@
 The phone (paired, with the Message Access Server profile) is the MAP server. obexd is the client side; it also
 runs the notification server the phone reports new and sent messages to, and those show up as new Message1
 objects in our session, which triggers a sync. Everything is asynchronous on the GLib main loop.
+
+Sending: PushMessage only hands the message to the phone. The phone then reports it as a new message in its
+outbox or sent folder, and later as sending-success or -failure (and delivery-success or -failure if delivery
+reports are on), which arrive here as message-added and message-status.
 """
 import contextlib
 import os
@@ -19,6 +23,8 @@ FIRST_SYNC = 1000  # messages per folder on the very first sync
 LATER_SYNC = 50  # and on later ones
 RETRY_S = 60  # reconnect attempts while the phone is away
 POLL_S = 600  # sync now and then in case an event got lost
+
+SEND_EVENTS = ("sending-success", "sending-failure", "delivery-success", "delivery-failure")
 
 DISCONNECTED, CONNECTING, CONNECTED, UNPAIRED = "disconnected", "connecting", "connected", "unpaired"
 
@@ -61,11 +67,14 @@ def bmessage(number, text):
 
 
 class MapClient(GObject.Object):
-    """Signals: state-changed(), and messages(list of message dicts, bool first) after each sync."""
+    """Signals: state-changed(); messages(list of message dicts, bool first) after each sync;
+    message-added(id, folder) when the phone reports a message; message-status(id, one of SEND_EVENTS)."""
 
     __gsignals__ = {
         "state-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "messages": (GObject.SignalFlags.RUN_FIRST, None, (object, bool)),
+        "message-added": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
+        "message-status": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
     }
 
     def __init__(self):
@@ -78,6 +87,8 @@ class MapClient(GObject.Object):
         self.since = None  # newest message time seen, for incremental syncs
         self.listed = set()  # message objects that exist in this session
         self.syncing = self.resync = False
+        self.sync_waiters = []  # called after the next complete sync (or when the session is lost)
+        self.running_waiters = []  # those of the sync that is running
         self.transfers = {}  # transfer path -> callback(ok)
         self.finished = {}  # transfers that ended before their call returned
         self.fetch_queue = []
@@ -87,6 +98,8 @@ class MapClient(GObject.Object):
                                   Gio.DBusSignalFlags.NONE, self.on_obex_objects)
         self.bus.signal_subscribe(OBEX, "org.freedesktop.DBus.Properties", "PropertiesChanged", None,
                                   "org.bluez.obex.Transfer1", Gio.DBusSignalFlags.NONE, self.on_transfer)
+        self.bus.signal_subscribe(OBEX, "org.freedesktop.DBus.Properties", "PropertiesChanged", None,
+                                  "org.bluez.obex.Message1", Gio.DBusSignalFlags.NONE, self.on_message_changed)
         self.system.signal_subscribe(BLUEZ, "org.freedesktop.DBus.Properties", "PropertiesChanged", None,
                                      "org.bluez.Device1", Gio.DBusSignalFlags.NONE, self.on_device)
         GLib.timeout_add_seconds(POLL_S, self.on_poll)
@@ -176,6 +189,9 @@ class MapClient(GObject.Object):
         self.fetching = False
         self.set_state(DISCONNECTED)
         self.schedule_retry()
+        waiters, self.sync_waiters, self.running_waiters = self.running_waiters + self.sync_waiters, [], []
+        for done in waiters:
+            done()
 
     def on_device(self, _conn, _sender, path, _iface, _signal, params):
         changed = params.unpack()[1]
@@ -191,7 +207,14 @@ class MapClient(GObject.Object):
             path, ifaces = params.unpack()
             if self.session and path.startswith(self.session + "/message") and path not in self.listed \
                     and "org.bluez.obex.Message1" in ifaces:
+                folder = ifaces["org.bluez.obex.Message1"].get("Folder", "").rstrip("/").rsplit("/", 1)[-1]
+                self.emit("message-added", path.rsplit("message", 1)[-1], folder.lower())
                 self.sync()  # a message the phone told us about
+
+    def on_message_changed(self, _conn, _sender, path, _iface, _signal, params):
+        status = params.unpack()[1].get("Status")
+        if status in SEND_EVENTS and self.session and path.startswith(self.session + "/message"):
+            self.emit("message-status", path.rsplit("message", 1)[-1], status)
 
     def on_poll(self):
         if self.session:
@@ -200,9 +223,14 @@ class MapClient(GObject.Object):
 
     # Listing messages
 
-    def sync(self):
+    def sync(self, done=None):
+        """List the newest messages; done() is called once a sync that started after this call has ended."""
         if not self.session:
+            if done:
+                done()
             return
+        if done:
+            self.sync_waiters.append(done)
         if self.syncing:
             self.resync = True
             return
@@ -216,6 +244,7 @@ class MapClient(GObject.Object):
             "MaxCount": GLib.Variant("q", 200), "SubjectLength": GLib.Variant("y", 255),
             "Read": GLib.Variant("b", False)})])
         found = []
+        self.running_waiters, self.sync_waiters = self.sync_waiters, []
 
         def step():
             if not queries:
@@ -230,6 +259,9 @@ class MapClient(GObject.Object):
             if found:
                 self.since = max([self.since or 0] + [m["time"] for m in found])
             self.emit("messages", found, first)
+            waiters, self.running_waiters = self.running_waiters, []
+            for done in waiters:
+                done()
             if self.resync:
                 self.sync()
         step()
