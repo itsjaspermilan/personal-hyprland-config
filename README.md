@@ -115,7 +115,8 @@ Cycle with Super+Shift+W, the panel's Session tab or `theme.sh wallpaper next|pr
 ## Firefox
 
 The toolbar and tab sidebar are translucent (Adwaita colours, light or dark following the system), so the window
-blur shows through; pages stay opaque. Two prefs in `firefox/user.js` make it work:
+blur shows through; pages stay opaque. Tabs, address bar and menu buttons share one row (address bar on the
+left, then tabs, then the extensions, overflow and menu buttons). Two prefs in `firefox/user.js` make it work:
 `toolkit.legacyUserProfileCustomizations.stylesheets` loads `userChrome.css`, and `widget.transparent-windows`
 gives the window an alpha channel. Restart Firefox after installing. To undo, delete `user.js` and
 `chrome/userChrome.css` from the profile and reset both prefs in `about:config`.
@@ -132,6 +133,7 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+1/2, Super+Shift+1/2 | go to desktop 1 or 2, move the window there |
 | Super+Tab | flip between the two desktops |
 | Super+Ctrl+Left/Right | next workspace |
+| three-finger swipe left/right | switch workspace (stops at the last one instead of creating a new one) |
 | Super+S, Super+Shift+S, three-finger swipe up/down | scratchpad, move window to it, drag it down or up with the fingers |
 | Super+M, Super+Alt+C | control panel, its Session tab |
 | Super+V | clipboard history |
