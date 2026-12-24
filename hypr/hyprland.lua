@@ -117,8 +117,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")
     hl.exec_cmd("wl-paste --watch cliphist store")
     hl.exec_cmd("xhost +SI:localuser:root")
-    hl.exec_cmd("kwalletd6") -- provides org.freedesktop.secrets (keyring) via ksecretd
-    hl.exec_cmd("/home/jasper/.config/hypr/scripts/ssh-add-kwallet.sh") -- unlock SSH key via ksshaskpass + KWallet
+    hl.exec_cmd("~/.config/hypr/scripts/ssh-add-kwallet.sh") -- finish PAM wallet login before loading the SSH key
 end)
 
 end

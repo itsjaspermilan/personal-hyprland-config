@@ -14,7 +14,7 @@ sudo pacman -S --needed hyprland uwsm kitty ironbar gtk4-layer-shell libnotify h
   ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig libcanberra sound-theme-freedesktop
 ```
 
-Optional: `fprintd` (fingerprint unlock on the lock screen), `kwallet` and `ksshaskpass` (SSH key unlocked at
+Optional: `fprintd` (fingerprint unlock on the lock screen), `kwallet`, `kwallet-pam`, `socat` and `ksshaskpass` (SSH key unlocked at
 login), and the default apps set at the top of `hyprland.lua` (`dolphin`, `firefox`, `gnome-text-editor`,
 `gnome-calculator`, `btop`, `mc`).
 
@@ -47,6 +47,11 @@ sudo install -m 644 greetd/config.toml /etc/greetd/config.toml
 Reboot rather than restarting greetd during a session. Choose **Hyprland (uwsm-managed)** on first
 login; ReGreet remembers the selection but still requires authentication. The login background is a
 static copy so the greeter doesn't need access to your home directory.
+
+For automatic wallet unlock, use `kdewallet` as the default wallet with the same password as your
+account. The greetd PAM stack needs `pam_kwallet5.so` for authentication and session startup, and
+KDE's `ksecretd` must provide Secret Service. `ssh-add-kwallet.sh` finishes the PAM handoff before
+loading the SSH key. Do not start a separate wallet daemon in Hyprland.
 
 ### Scratchpad
 
