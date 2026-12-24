@@ -48,8 +48,8 @@ except (ImportError, ValueError):
 APP_ID = "dev.jasper.switcher"
 STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / APP_ID
 FIFO = STATE_DIR / "commands"  # switcher.sh writes next / prev / commit lines here
-CARD_WIDTH, PREVIEW_HEIGHT, ICON_SIZE = 220, 140, 32
-PREVIEW_PIXELS = (2 * (CARD_WIDTH - 20), 2 * PREVIEW_HEIGHT)  # stored at twice the size, for fractional scaling
+CARD_WIDTH, PREVIEW_HEIGHT, ICON_SIZE = 280, 175, 64
+PREVIEW_PIXELS = (2 * (CARD_WIDTH - 28), 2 * PREVIEW_HEIGHT)  # stored at twice the size, for fractional scaling
 SUPER = Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
 IGNORED_CLASSES = ("dev.jasper.panel", "dev.jasper.launcher")
 
@@ -57,13 +57,15 @@ CSS = b"""
 window.switcher { background: transparent; }
 .tray {
   background: #ffffff; color: rgba(0, 0, 6, 0.8); border-radius: 16px; padding: 12px;
-  font-family: "MesloLGM Nerd Font Mono"; font-size: 13px;
+  font-family: "Inter", "Cantarell", sans-serif; font-size: 15px;
 }
-.card { padding: 10px; border-radius: 12px; }
-.card.selected { background: rgba(53, 132, 228, 0.25); }
-.preview { background: rgba(0, 0, 6, 0.06); border-radius: 8px; }
-.name { font-weight: 700; }
-.sub { opacity: 0.55; font-size: 12px; }
+.card { padding: 12px; border-radius: 14px; border: 2px solid transparent; }
+.card.selected { background: rgba(53, 132, 228, 0.22); border-color: rgba(53, 132, 228, 0.9); }
+.preview { background: rgba(0, 0, 6, 0.06); border-radius: 10px; }
+.badge { background: rgba(255, 255, 255, 0.92); border-radius: 18px; padding: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+.name { font-weight: 700; font-size: 16px; }
+.sub { opacity: 0.65; font-size: 13px; }
 @media (prefers-color-scheme: dark) {
   .tray { background: #36363a; color: #ffffff; }
   .preview { background: rgba(255, 255, 255, 0.08); }
@@ -245,9 +247,7 @@ class Switcher(Gtk.Application):
         if texture := self.previews.get(address):
             frame.append(Preview(texture))
         else:
-            icon = self.icons.image(self.classes[address], 64)
-            icon.set_hexpand(True)
-            frame.append(icon)
+            frame.append(Gtk.Box(hexpand=True))
 
     def build(self):
         if self.win is None:
@@ -289,23 +289,23 @@ class Switcher(Gtk.Application):
         card.set_size_request(CARD_WIDTH, -1)
         frame = Gtk.Box(overflow=Gtk.Overflow.HIDDEN, halign=Gtk.Align.FILL, valign=Gtk.Align.FILL)
         frame.add_css_class("preview")
-        frame.set_size_request(CARD_WIDTH - 20, PREVIEW_HEIGHT)
+        frame.set_size_request(CARD_WIDTH - 28, PREVIEW_HEIGHT)
         self.frames[client["address"]] = frame
         self.fill_frame(frame, client["address"])
-        card.append(frame)
-        row = Gtk.Box(spacing=8)
-        row.append(self.icons.image(client["class"], ICON_SIZE))
-        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
-        title = Gtk.Label(label=client["title"] or client["class"], xalign=0, ellipsize=Pango.EllipsizeMode.END,
-                      max_width_chars=22)
+        badge = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=12)
+        badge.add_css_class("badge")
+        badge.append(self.icons.image(client["class"], ICON_SIZE))
+        overlay = Gtk.Overlay(child=frame)
+        overlay.add_overlay(badge)
+        card.append(overlay)
+        title = Gtk.Label(label=client["title"] or client["class"], justify=Gtk.Justification.CENTER,
+                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=26)
         title.add_css_class("name")
-        text.append(title)
-        sub = Gtk.Label(label=f"{client['class']} · workspace {client['workspace']['name']}", xalign=0,
-                        ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)
+        card.append(title)
+        sub = Gtk.Label(label=f"{client['class']} · workspace {client['workspace']['name']}",
+                        ellipsize=Pango.EllipsizeMode.END, max_width_chars=30)
         sub.add_css_class("sub")
-        text.append(sub)
-        row.append(text)
-        card.append(row)
+        card.append(sub)
         return card
 
     def on_modifiers(self, state):
