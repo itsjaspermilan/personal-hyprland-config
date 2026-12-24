@@ -95,7 +95,7 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+1/2, Super+Shift+1/2 | go to desktop 1 or 2, move the window there |
 | Super+Tab | flip between the two desktops |
 | Super+Ctrl+Left/Right | next workspace |
-| Super+S, Super+Shift+S | scratchpad, move window to it |
+| Super+S, Super+Shift+S, three-finger swipe down | scratchpad, move window to it, pull down the scratchpad |
 | Super+M, Super+Alt+C | control panel, its Session tab |
 | Super+V | clipboard history |
 | Super+A | notifications (the panel's Notifications tab) |
