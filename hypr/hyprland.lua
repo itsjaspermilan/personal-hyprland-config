@@ -142,7 +142,7 @@ hl.config({
         rounding = 6,
         border_part_of_window = false,
         active_opacity = 0.95,
-        inactive_opacity = 0.7,
+        inactive_opacity = 0.55,
         fullscreen_opacity = 1,
         blur = {
             size = 5,
@@ -504,7 +504,7 @@ local terminals = "^(kitty|ghostty|[Kk]onsole|Alacritty|gnome-terminal|xfce[0-9]
 
 hl.window_rule({ match = { class = "^(firefox|zen)$" }, opacity = "1.0 override" })
 hl.window_rule({ match = { class = "^(dev\\.jasper\\.messages)$" }, opacity = "1.0 override" }) -- see-through via its own CSS, so the text stays solid
-hl.window_rule({ match = { class = terminals }, opacity = "1.0 override 0.75 override" }) -- Override opacity in favor of terminal settings for opacity. If your terminal doesn't support transparency, you can remove this rule.
+hl.window_rule({ match = { class = terminals }, opacity = "1.0 override 0.6 override" }) -- Override opacity in favor of terminal settings for opacity. If your terminal doesn't support transparency, you can remove this rule.
 hl.window_rule({ match = { class = "^(mpv|org.kde.haruna|.*plex.*|org\\.kde\\.gwenview|.*vlc.*)$" }, opacity = "1.0 override" })
 
 -- Float Utility Windows
