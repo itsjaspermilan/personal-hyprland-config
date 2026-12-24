@@ -42,6 +42,7 @@ next reload.
     share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`, `launcher.sh`: the resident app launcher (and clipboard picker); `lookups.py` has its quick answers
   - `ws-toggle.sh`: Super+Tab, flips between the two desktops
+  - `scratch-close.sh`: the three-finger swipe up, hides the scratchpad if it is showing
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
   - `clipboard.sh`, `screenshot.sh`, `ssh-add-kwallet.sh`: small helpers
