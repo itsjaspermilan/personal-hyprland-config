@@ -96,7 +96,7 @@ hl.animation({ leaf = "global",              enabled = true, speed = 3, bezier =
 hl.animation({ leaf = "windows",             enabled = true, speed = 3, spring = "easy",  style = "slide" })
 hl.animation({ leaf = "workspaces",          enabled = true, speed = 2.5, bezier = "quick", style = "slide" })
 hl.animation({ leaf = "specialWorkspaceIn",  enabled = true, speed = 2, bezier = "quick", style = "slide top"})
-hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier = "quick", style = "slide bottom"})
+hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier = "quick", style = "slide top"})
 
 end
 
@@ -199,8 +199,7 @@ hl.config({
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "down",       action = "close" })
-hl.gesture({ fingers = 3, direction = "down", action = "special", workspace_name = "special" }) -- scratchpad: pull down, following the fingers
-hl.gesture({ fingers = 3, direction = "up",   action = "special", workspace_name = "special" }) -- and push back up
+hl.gesture({ fingers = 3, direction = "vertical", action = "special", workspace_name = "special" }) -- scratchpad: slides down from the top and back up, following the fingers
 
 end
 
