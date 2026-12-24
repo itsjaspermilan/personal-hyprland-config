@@ -75,6 +75,7 @@ Swipe down to open or up to close; reversing before release lets you pull it bac
   off 30 s later (any key or mouse movement turns it back on). Its log, with hyprlock's, is in
   `journalctl --user -t hypridle`
 - `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
+  (hyprlock skips screen fades on lock and unlock)
 - `mc/`: Midnight Commander's `transparent` skin (the default skin with the blue backgrounds swapped for the
   terminal's own, so kitty's transparency shows through and text follows the light/dark theme) and a keymap
   that adds Alt+1…Alt+0 for F1…F10 (Esc then a digit works too); `install.sh` selects the skin in `~/.config/mc/ini`
