@@ -24,7 +24,6 @@ def refresh(previous):
     if visible != previous[1]:
         ironbar("var", "set", "desktops_show", str(not visible).lower())
         ironbar("var", "set", "scratchpad_show", str(visible).lower())
-        ironbar("style", "add-class" if visible else "remove-class", "scratchpad", "open")
         print("Hide scratchpad (Super+S)", flush=True)
     return desktop, visible
 

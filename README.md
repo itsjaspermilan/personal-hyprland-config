@@ -118,7 +118,7 @@ windows. The 8px gap is
 `#bar`'s margin inside the bar's surface (not ironbar's `[margin]`), which is why `gaps_out` in `hyprland.lua` has
 no top gap. The bar has no background of its own (`--bar-bg` is transparent), so the wallpaper shows through.
 `ironbar/scratchpad.py` highlights the active numbered desktop. When the scratchpad opens,
-a plain **S** slides down from the top in place of the desktop buttons.
+a plain **S** fades in where the desktop buttons were.
 Click **S**, press Super+S or swipe up to slide it back off the top of the screen.
 
 ## Notifications
