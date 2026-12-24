@@ -36,3 +36,58 @@
   appearance: none !important;
   background: transparent !important;
 }
+
+/* Stronger contrast on the clear chrome: selected tab, hover, and the URL bar */
+:root {
+  --jm-tab-selected: rgba(255, 255, 255, 0.85);
+  --jm-tab-hover: rgba(0, 0, 0, 0.08);
+  --jm-field-bg: rgba(255, 255, 255, 0.6);
+  --jm-accent: #3584e4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --jm-tab-selected: rgba(255, 255, 255, 0.22);
+    --jm-tab-hover: rgba(255, 255, 255, 0.1);
+    --jm-field-bg: rgba(255, 255, 255, 0.12);
+    --jm-accent: #78aeed;
+  }
+}
+
+.tabbrowser-tab[selected] .tab-background {
+  background-color: var(--jm-tab-selected) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
+  outline: 1px solid color-mix(in srgb, var(--jm-accent) 60%, transparent) !important;
+}
+.tabbrowser-tab[selected] .tab-label {
+  font-weight: 600 !important;
+}
+.tabbrowser-tab:not([selected]):hover .tab-background {
+  background-color: var(--jm-tab-hover) !important;
+}
+
+#urlbar-background,
+#searchbar {
+  background-color: var(--jm-field-bg) !important;
+  border: 1px solid rgba(128, 128, 128, 0.35) !important;
+}
+#urlbar[focused] > #urlbar-background {
+  border-color: var(--jm-accent) !important;
+}
+
+/* One-row layout: navigation bar (back/forward, URL bar) on the left, tabs on the right.
+   The bookmarks bar, if shown, keeps its own row underneath. */
+#navigator-toolbox {
+  display: flex !important;
+  flex-flow: row wrap !important;
+  align-items: center !important;
+}
+#toolbar-menubar { order: 0 !important; flex: 1 1 100% !important; }
+/* Dissolve the nav bar so its buttons become items of the row and can be ordered individually */
+#nav-bar, #nav-bar-customization-target { display: contents !important; }
+#nav-bar-customization-target > *, #nav-bar > * { order: 1; }
+#urlbar-container { flex: 0 0 26% !important; min-width: 0 !important; }
+#nav-bar toolbarspring { display: none !important; }
+#unified-extensions-button, #nav-bar-overflow-button, #PanelUI-menu-button, #PanelUI-button { order: 3 !important; }
+#TabsToolbar { order: 2 !important; flex: 1 1 0 !important; min-width: 0 !important; }
+#PersonalToolbar { order: 4 !important; flex: 1 1 100% !important; }
+#TabsToolbar .titlebar-buttonbox-container { display: none !important; }
