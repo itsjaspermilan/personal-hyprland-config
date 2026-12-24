@@ -22,6 +22,7 @@ def refresh(previous):
             action = "add-class" if number == desktop else "remove-class"
             ironbar("style", action, "desktops", f"desktop-{number}")
     if visible != previous[1]:
+        ironbar("style", "add-class" if visible else "remove-class", "scratchpad", "open")
         ironbar("var", "set", "desktops_show", str(not visible).lower())
         ironbar("var", "set", "scratchpad_show", str(visible).lower())
         print("Hide scratchpad (Super+S)", flush=True)

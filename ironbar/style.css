@@ -47,7 +47,9 @@ button {
 .workspaces .item.inactive { color: var(--dim); }
 .workspaces .item:hover { background-color: color-mix(in srgb, currentColor 7%, transparent); }
 #scratchpad { margin: 2.4px 2px; }
-#scratchpad label { min-width: 20px; }
+/* The collapsed revealer can still paint the top pixel of the S. */
+#scratchpad label { min-width: 20px; opacity: 0; transition: opacity 160ms ease-out; }
+#scratchpad.open label { opacity: 1; }
 #desktops.desktop-1 .item:nth-child(1),
 #desktops.desktop-2 .item:nth-child(2) { background-color: var(--accent-bg); color: var(--accent-fg); }
 .workspaces .item.urgent { background-color: var(--destructive-bg); color: #ffffff; }
