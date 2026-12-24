@@ -8,6 +8,8 @@ Read `README.md` first for what everything does. This file collects the gotchas.
   generated or per-machine files into the repo (runtime state goes in `$XDG_RUNTIME_DIR` or `~/.cache`).
 - Keep it a clean repo: small focused commits pushed to `main`, comments only where something isn't obvious, and
   `README.md` kept in step with behaviour (keys table, layout, theme, launcher, bar).
+- Keep this file current: when you learn a gotcha, change how something works, or find a note here is wrong,
+  update it in the same commit as the change.
 - No binaries: wallpapers come from `wallpapers/gen_wallpaper.py` (pure Python at 1/4 size, upscaled with
   ImageMagick; numpy isn't installed).
 - Check shell scripts with `sh -n`, and Python with `python3 -m py_compile`. Remove `__pycache__` afterwards.
