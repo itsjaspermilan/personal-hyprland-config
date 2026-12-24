@@ -42,7 +42,6 @@ next reload.
     share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`, `launcher.sh`: the resident app launcher (and clipboard picker); `lookups.py` has its quick answers
   - `ws-toggle.sh`: Super+Tab, flips between the two desktops
-  - `scratch-close.sh`: the three-finger swipe up, hides the scratchpad if it is showing
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
   - `clipboard.sh`, `screenshot.sh`, `ssh-add-kwallet.sh`: small helpers
@@ -96,7 +95,7 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+1/2, Super+Shift+1/2 | go to desktop 1 or 2, move the window there |
 | Super+Tab | flip between the two desktops |
 | Super+Ctrl+Left/Right | next workspace |
-| Super+S, Super+Shift+S, three-finger swipe down | scratchpad, move window to it, pull it down, swipe up to close it |
+| Super+S, Super+Shift+S, three-finger swipe up/down | scratchpad, move window to it, drag it down or up with the fingers |
 | Super+M, Super+Alt+C | control panel, its Session tab |
 | Super+V | clipboard history |
 | Super+A | notifications (the panel's Notifications tab) |

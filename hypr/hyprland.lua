@@ -199,8 +199,7 @@ hl.config({
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "down",       action = "close" })
-hl.gesture({ fingers = 3, direction = "down", action = "special", workspace_name = "special" }) -- scratchpad
-hl.gesture({ fingers = 3, direction = "up", action = { finish = function() hl.exec_cmd("~/.config/hypr/scripts/scratch-close.sh") end } }) -- hides the scratchpad if open
+hl.gesture({ fingers = 3, direction = "vertical", action = "special", workspace_name = "special" }) -- scratchpad, follows the fingers both ways
 
 end
 
