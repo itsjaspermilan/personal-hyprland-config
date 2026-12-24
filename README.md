@@ -41,12 +41,10 @@ next reload.
     phone. `messages.py` is its window and `messages_tui.py` its terminal version; `messages_core.py` is what they
     share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`, `launcher.sh`: the resident app launcher (and clipboard picker); `lookups.py` has its quick answers
-  - `switcher.py` (with `switcher.sh` as the key glue): the Super+Tab window switcher, a resident process that
-    also keeps the window previews; `toplevel_capture.py` grabs each window's own surface (pure Python, Hyprland's
-    toplevel-export protocol), so previews are right even for windows on other workspaces
+  - `ws-toggle.sh`: Super+Tab, flips between the two desktops
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
-  - `clipboard.sh`, `screenshot.sh`, `ws-goto.sh`, `ws-move.sh`, `ssh-add-kwallet.sh`: small helpers
+  - `clipboard.sh`, `screenshot.sh`, `ssh-add-kwallet.sh`: small helpers
 - `ironbar/`: the bar (GTK4, so it renders at the real fractional scale); `style.css` is the layout,
   `light.css`/`dark.css` the colours, `status.sh` feeds the control icons
 - `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
@@ -94,8 +92,8 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+Q, Super+Escape | close window, kill window |
 | Super+F, Super+D, Super+Alt+Space, Super+J | fullscreen, maximise, float, toggle split |
 | Super+arrows, Super+Shift+arrows | focus, move window |
-| Super+1–9/0, Super+Shift+1–9/0 | go to workspace N, move the window there (a new one only right after the last) |
-| Super+Tab, Super+Shift+Tab | window switcher: hold Super, Tab cycles windows most recently used first with previews, a large centred app icon and the title, release Super to switch, Esc cancels (a quick tap jumps to the previous window) |
+| Super+1/2, Super+Shift+1/2 | go to desktop 1 or 2, move the window there |
+| Super+Tab | flip between the two desktops |
 | Super+Ctrl+Left/Right | next workspace |
 | Super+S, Super+Shift+S | scratchpad, move window to it |
 | Super+M, Super+Alt+C | control panel, its Session tab |

@@ -17,7 +17,7 @@ MONITOR3 = ""
 PRIMARY_MONITOR = MONITOR1
 
 -- Workspaces
-NUM_WPM = 3 -- Number of workspaces per monitor (Max 10)
+NUM_WPM = 2 -- Number of workspaces per monitor (Max 10)
 
 
 ---------- colors ----------
@@ -110,7 +110,6 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("~/.config/hypr/scripts/theme.sh apply") -- light/dark theme; also starts ironbar
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
     hl.exec_cmd("~/.config/hypr/scripts/messages_service.py") -- texts from the phone over Bluetooth, with notifications
-    hl.exec_cmd("~/.config/hypr/scripts/switcher.py daemon") -- Super+Tab window switcher and its previews
     hl.exec_cmd("~/.config/hypr/scripts/launcher.py --daemon") -- Super+Space launcher, kept resident
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf
@@ -241,9 +240,9 @@ hl.bind(mainMod .. " + Up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
 hl.bind("ALT + Tab",           hl.dsp.window.cycle_next({ next = false }))
 hl.bind("ALT + SHIFT + Tab",   hl.dsp.window.cycle_next())
--- Window switcher (scripts/switcher.py): hold Super, Tab cycles most recently used first, releasing Super picks (the switcher grabs the keyboard and sees the release itself; a Hyprland release bind would swallow it)
-hl.bind(mainMod .. " + Tab",         hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh next"))
-hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/switcher.sh prev"))
+-- Super + Tab: flip between the two desktops
+hl.bind(mainMod .. " + Tab",         hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-toggle.sh"))
+hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-toggle.sh"))
 
 -- Move active window around workspaces & monitors
 hl.bind(mainMod .. " + SHIFT + Up",                   hl.dsp.window.move({ direction = "u" }))
@@ -259,9 +258,9 @@ hl.bind(mainMod .. " + CONTROL + SHIFT + Right",      hl.dsp.window.move({ works
 hl.bind(mainMod .. " + CONTROL + SHIFT + Left",       hl.dsp.window.move({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_up",   hl.dsp.window.move({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_down", hl.dsp.window.move({ workspace = "m+1" }))
--- Super + Shift + 1..9/0: move the window to workspace N; only creates a new one if N = highest existing + 1
-for i = 1, 10 do
-    hl.bind(mainMod .. " + SHIFT + " .. digitCode(i % 10), hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-move.sh " .. i))
+-- Super + Shift + 1/2: move the window to that desktop and follow it
+for i = 1, NUM_WPM do
+    hl.bind(mainMod .. " + SHIFT + " .. digitCode(i % 10), hl.dsp.window.move({ workspace = i }))
 end
 for i = 1, NUM_WPM do
     local key = i % 10
@@ -349,9 +348,9 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.config/hypr/scripts/panel.py noti
 ---- WORKSPACES & MONITORS ----
 -------------------------------
 
--- Super + 1..9/0: go to workspace N; only creates a new one if N = highest existing + 1
-for i = 1, 10 do
-    hl.bind(mainMod .. " + " .. digitCode(i % 10), hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-goto.sh " .. i))
+-- Super + 1/2: go to that desktop
+for i = 1, NUM_WPM do
+    hl.bind(mainMod .. " + " .. digitCode(i % 10), hl.dsp.focus({ workspace = i }))
 end
 
 -- Focus on workspace number
@@ -369,7 +368,6 @@ end
 -- Move to adjacent workspaces and next empty on a given monitor
 hl.bind(mainMod .. " + CONTROL + Right",       hl.dsp.focus({ workspace = "m+1" }))
 hl.bind(mainMod .. " + CONTROL + Left",        hl.dsp.focus({ workspace = "m-1" }))
-hl.bind(mainMod .. " + CONTROL + Down",        hl.dsp.focus({ workspace = "emptym" }))
 
 -- Scroll through existing workspaces & monitors
 hl.bind(mainMod .. " + mouse_down",           hl.dsp.focus({ workspace = "m-1" }))
@@ -600,7 +598,6 @@ do
 hl.workspace_rule({ workspace = "name:gaming", monitor = PRIMARY_MONITOR, default = true })
 hl.workspace_rule({ workspace = "1", monitor = MONITOR1, default = true, persistent = true })
 hl.workspace_rule({ workspace = "2", monitor = MONITOR1, default = true, persistent = true })
-hl.workspace_rule({ workspace = "3", monitor = MONITOR1, default = true, persistent = true })
 -- hl.workspace_rule({ workspace = "4", monitor = MONITOR2, default = true, persistent = true })
 -- hl.workspace_rule({ workspace = "5", monitor = MONITOR2, default = true, persistent = true })
 -- hl.workspace_rule({ workspace = "6", monitor = MONITOR2, default = true, persistent = true })
