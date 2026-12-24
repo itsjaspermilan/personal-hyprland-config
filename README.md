@@ -117,6 +117,8 @@ Ironbar sits 8px from the screen edges and 8px above the windows, with the same 
 windows. The 8px gap is
 `#bar`'s margin inside the bar's surface (not ironbar's `[margin]`), which is why `gaps_out` in `hyprland.lua` has
 no top gap. The bar has no background of its own (`--bar-bg` is transparent), so the wallpaper shows through.
+While the scratchpad is open, `ironbar/scratchpad.py` replaces the desktop buttons with **S**.
+Click **S**, press Super+S or swipe up to slide it back off the top of the screen.
 
 ## Notifications
 

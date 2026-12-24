@@ -96,7 +96,8 @@ hl.animation({ leaf = "global",              enabled = true, speed = 3, bezier =
 hl.animation({ leaf = "windows",             enabled = true, speed = 3, spring = "easy",  style = "slide" })
 hl.animation({ leaf = "workspaces",          enabled = true, speed = 2.5, bezier = "quick", style = "slide" })
 hl.animation({ leaf = "specialWorkspaceIn",  enabled = true, speed = 2, bezier = "quick", style = "slide top"})
-hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier = "quick", style = "slide top"})
+-- Hyprland reverses the slide direction on exit: "bottom" sends the scratchpad up.
+hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier = "quick", style = "slide bottom"})
 
 end
 

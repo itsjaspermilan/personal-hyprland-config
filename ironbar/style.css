@@ -38,7 +38,7 @@ button {
 /* Workspaces: numbered buttons; the focused one is a filled pill, pinned ones without windows are dimmed.
    Inner corners are the bar's radius minus the 2-3px inset, so the curves stay parallel. */
 .workspaces { margin: 2.4px 0; }
-.workspaces .item {
+.workspaces .item, #scratchpad {
   min-width: 20px;
   padding: 0 4px;
   margin: 0 2px;
@@ -46,7 +46,9 @@ button {
 }
 .workspaces .item.inactive { color: var(--dim); }
 .workspaces .item:hover { background-color: color-mix(in srgb, currentColor 7%, transparent); }
-.workspaces .item.focused { background-color: var(--accent-bg); color: var(--accent-fg); }
+#scratchpad { margin: 2.4px 2px; }
+#scratchpad label { min-width: 20px; }
+.workspaces .item.focused, #scratchpad { background-color: var(--accent-bg); color: var(--accent-fg); }
 .workspaces .item.urgent { background-color: var(--destructive-bg); color: #ffffff; }
 
 .clock { font-size: 12px; padding: 0 10px; }

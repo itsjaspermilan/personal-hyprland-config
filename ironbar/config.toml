@@ -11,6 +11,8 @@ popup_gap = 6
 
 # Control icons start visible with a neutral icon until status.sh has checked the real state.
 [ironvar_defaults]
+desktops_show = "true"
+scratchpad_show = "false"
 notifications_show = "true"
 notifications_icon = "icon:preferences-system-notifications-symbolic"
 notifications_label = ""
@@ -27,8 +29,17 @@ session_icon = "icon:system-shutdown-symbolic"
 
 [[start]]
 type = "workspaces"
+show_if = "#desktops_show"
 favorites = ["1", "2"]
 sort = "index"
+
+[[start]]
+type = "custom"
+name = "scratchpad"
+show_if = "#scratchpad_show"
+tooltip = "{{watch:python3 ~/.config/ironbar/scratchpad.py}}"
+on_click_left = "hyprctl dispatch 'hl.dsp.workspace.toggle_special()'"
+bar = [{ type = "label", label = "S" }]
 
 [[center]]
 type = "clock"
