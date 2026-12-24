@@ -36,7 +36,7 @@ def refresh(previous):
             ironbar("var", "set", "scratchpad_show", "false")
             # Let the S fade in place before the numbers can push it sideways.
             if previous[1]:
-                time.sleep(0.2)
+                time.sleep(0.08)
                 monitor = focused_monitor()  # A quick second toggle may have reopened it.
             if monitor and monitor["specialWorkspace"]["name"] != "special:special":
                 ironbar("var", "set", "desktops_show", "true")
