@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """App launcher (Super+Space) and dmenu-style picker, in the same Adwaita card style as panel.py.
 
-Usage: launcher.py                     search and start an installed app; running it again closes it
+Usage: launcher.sh                     search and start an installed app; pressing it again closes it
+       launcher.py --daemon              start the resident launcher (exec-once), hidden
        launcher.py --dmenu [--prompt P]  pick a line from stdin and print it (exit status 1 if cancelled)
+
+The launcher stays resident with its window already built, so showing it is instant: launcher.sh writes
+`toggle` to a FIFO, and without a resident process it just starts one. Python start-up and building the list
+would otherwise be a visible delay. The dmenu mode is a separate short-lived process.
 
 Type to filter (prefix, word, substring and fuzzy matches; apps you start often rank higher), Up/Down or
 Ctrl+N/P to move, Enter to choose, Esc or clicking elsewhere to close. Quick answers (lookups.py) appear as the
@@ -35,6 +40,7 @@ except (ImportError, ValueError):
     DesktopAppInfo = Gio.DesktopAppInfo
 
 APP_ID = "dev.jasper.launcher"
+FIFO = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / APP_ID / "commands"
 HISTORY = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / APP_ID / "history.json"
 WIDTH, VISIBLE_ROWS = 560, 8
 MAX_RESULTS = 200
@@ -146,10 +152,11 @@ def launch(info):
 
 
 class Launcher(Gtk.Application):
-    def __init__(self, dmenu=False, prompt=""):
+    def __init__(self, dmenu=False, prompt="", daemon=False):
         flags = Gio.ApplicationFlags.NON_UNIQUE if dmenu else Gio.ApplicationFlags.DEFAULT_FLAGS
         super().__init__(application_id=APP_ID, flags=flags)
         self.dmenu, self.prompt = dmenu, prompt
+        self.start_hidden = daemon
         self.win = None
         self.was_active = False
         self.status = 1  # exit status in dmenu mode: 0 once a line was chosen
@@ -165,21 +172,71 @@ class Launcher(Gtk.Application):
                                                  GObject.BindingFlags.SYNC_CREATE)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
-    def do_activate(self):
-        if self.win is not None:  # started again while open (Super+Space twice): close
-            self.quit()
-            return
-        if self.dmenu:
-            lines = [line.rstrip("\n") for line in sys.stdin]
-            self.items = [Item(line.replace("\t", "  "), key=line) for line in lines if line]
-            self.history = {}
-        else:
+        if not self.dmenu:
+            self.hold()  # stay resident between uses
             self.items = installed_apps()
             self.history = load_history()
+            self.build()
+            self.update()
+            Gio.AppInfoMonitor.get().connect("changed", lambda _monitor: self.reset(reload_apps=True))
+            FIFO.parent.mkdir(parents=True, exist_ok=True)
+            FIFO.unlink(missing_ok=True)
+            os.mkfifo(FIFO, 0o600)
+            self.fifo_fd = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)  # read-write, so it never sees EOF
+            GLib.io_add_watch(self.fifo_fd, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, self.on_fifo)
+
+    def do_shutdown(self):
+        if not self.dmenu:
+            FIFO.unlink(missing_ok=True)
+        Gtk.Application.do_shutdown(self)
+
+    def on_fifo(self, fd, _condition):
+        if b"toggle" in os.read(fd, 256):
+            self.toggle()
+        return GLib.SOURCE_CONTINUE
+
+    def do_activate(self):
+        if not self.dmenu:
+            if self.start_hidden:
+                self.start_hidden = False
+            else:
+                self.toggle()
+            return
+        lines = [line.rstrip("\n") for line in sys.stdin]
+        self.items = [Item(line.replace("\t", "  "), key=line) for line in lines if line]
+        self.history = {}
         self.build()
         self.update()
         self.win.present()
+
+    def toggle(self):
+        if self.win.get_visible():
+            self.dismiss()
+        else:
+            self.was_active = False
+            self.win.present()
+
+    def dismiss(self):
+        """Close: the dmenu picker exits, the resident launcher hides and gets ready for next time."""
+        if self.dmenu:
+            self.quit()
+            return
+        self.win.set_visible(False)
+        GLib.idle_add(self.reset)
+
+    def reset(self, reload_apps=False):
+        """Back to the empty search with fresh usage counts, off screen, so the next show costs nothing."""
+        if self.win.get_visible():
+            return GLib.SOURCE_REMOVE
+        if self.lookup_timer:
+            GLib.source_remove(self.lookup_timer)
+            self.lookup_timer = 0
+        if reload_apps:
+            self.items = installed_apps()
+        self.history = load_history()
+        self.entry.set_text("")
+        self.update()
+        return GLib.SOURCE_REMOVE
 
     def build(self):
         self.win = Gtk.ApplicationWindow(application=self, decorated=False, resizable=False,
@@ -190,7 +247,7 @@ class Launcher(Gtk.Application):
         self.entry = Gtk.SearchEntry(placeholder_text=self.prompt or "Search apps")
         self.entry.connect("search-changed", lambda _e: self.update())
         self.entry.connect("activate", lambda _e: self.choose(self.list.get_selected_row()))
-        self.entry.connect("stop-search", lambda _e: self.quit())
+        self.entry.connect("stop-search", lambda _e: self.dismiss())
 
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, can_focus=False)
         self.list.connect("row-activated", lambda _l, row: self.choose(row))
@@ -323,20 +380,20 @@ class Launcher(Gtk.Application):
             subprocess.run(["wl-copy", "--", row.item.key])
         else:
             launch(row.item.app)
-        self.quit()
+        self.dismiss()
 
     def on_active_changed(self, win, _param):
         # Close when focus moves elsewhere, but only after the window has had focus once.
         if win.is_active():
             self.was_active = True
         elif self.was_active:
-            self.quit()
+            self.dismiss()
 
     def on_key(self, _controller, keyval, _keycode, state):
         key = Gdk.keyval_name(keyval)
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         if key == "Escape":
-            self.quit()
+            self.dismiss()
         elif key in ("Down", "Tab") or (ctrl and key == "n"):
             self.move(1)
         elif key in ("Up", "ISO_Left_Tab") or (ctrl and key == "p"):
@@ -349,17 +406,19 @@ class Launcher(Gtk.Application):
 
 
 def main(argv):
-    dmenu, prompt = False, ""
+    dmenu, prompt, daemon = False, "", False
     args = iter(argv[1:])
     for arg in args:
         if arg == "--dmenu":
             dmenu = True
+        elif arg == "--daemon":
+            daemon = True
         elif arg == "--prompt":
             prompt = next(args, "")
         else:
-            print("usage: launcher.py [--dmenu [--prompt TEXT]]", file=sys.stderr)
+            print("usage: launcher.py [--daemon | --dmenu [--prompt TEXT]]", file=sys.stderr)
             return 2
-    app = Launcher(dmenu, prompt)
+    app = Launcher(dmenu, prompt, daemon)
     app.run([argv[0]])
     return app.status if dmenu else 0
 

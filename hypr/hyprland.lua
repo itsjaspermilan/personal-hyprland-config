@@ -111,6 +111,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
     hl.exec_cmd("~/.config/hypr/scripts/messages_service.py") -- texts from the phone over Bluetooth, with notifications
     hl.exec_cmd("~/.config/hypr/scripts/switcher.py daemon") -- Super+Tab window switcher and its previews
+    hl.exec_cmd("~/.config/hypr/scripts/launcher.py --daemon") -- Super+Space launcher, kept resident
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")
@@ -304,7 +305,7 @@ hl.bind("CONTROL + SHIFT + Escape", hl.dsp.exec_cmd(launchPrefix .. TERMINAL .. 
 hl.bind(mainMod .. " + M",          hl.dsp.exec_cmd("~/.config/hypr/scripts/panel.py wifi"))
 hl.bind(mainMod .. " + SHIFT + D",  hl.dsp.exec_cmd("~/.config/hypr/scripts/theme.sh toggle")) -- light/dark
 hl.bind(mainMod .. " + SHIFT + W",  hl.dsp.exec_cmd("~/.config/hypr/scripts/theme.sh wallpaper next"))
-hl.bind(mainMod .. " + Space",      hl.dsp.exec_cmd("~/.config/hypr/scripts/launcher.py"))
+hl.bind(mainMod .. " + Space",      hl.dsp.exec_cmd("~/.config/hypr/scripts/launcher.sh"))
 hl.bind(mainMod .. " + L",          hl.dsp.exec_cmd("hyprlock"))
 hl.bind(mainMod .. " + ALT + C",    hl.dsp.exec_cmd("~/.config/hypr/scripts/panel.py session"))
 

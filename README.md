@@ -40,7 +40,7 @@ next reload.
   - `messages_service.py`: the Messages service (SMS from the phone over Bluetooth); `bt_map.py` talks to the
     phone. `messages.py` is its window and `messages_tui.py` its terminal version; `messages_core.py` is what they
     share and `emoji_codes.py` the `:emoji:` codes
-  - `launcher.py`: the app launcher and clipboard picker; `lookups.py` has its quick answers
+  - `launcher.py`, `launcher.sh`: the resident app launcher (and clipboard picker); `lookups.py` has its quick answers
   - `switcher.py` (with `switcher.sh` as the key glue): the Super+Tab window switcher, a resident process that
     also keeps the window previews; `toplevel_capture.py` grabs each window's own surface (pure Python, Hyprland's
     toplevel-export protocol), so previews are right even for windows on other workspaces
@@ -182,7 +182,7 @@ don't come through MAP at all.
 
 ## Launcher
 
-Super+Space opens `hypr/scripts/launcher.py`: type to find an app (apps you start often rank higher), Enter starts
+Super+Space shows `hypr/scripts/launcher.py`, which stays resident (started at login, toggled through `launcher.sh`) so it appears instantly: type to find an app (apps you start often rank higher), Enter starts
 it through `uwsm app`. Quick answers from `hypr/scripts/lookups.py` show up as the first row, and Enter copies them:
 
 | Type | For | Source (free, no key) |
