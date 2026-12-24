@@ -1,0 +1,14 @@
+skip_selection = true
+
+[background]
+path = "/etc/greetd/sunset-dark.png"
+fit = "Cover"
+
+[GTK]
+application_prefer_dark_theme = true
+font_name = "MesloLGM Nerd Font Mono 13"
+icon_theme_name = "Adwaita"
+
+[widget.clock]
+format = "%-I:%M %p"
+resolution = "1s"

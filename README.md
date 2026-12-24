@@ -31,23 +31,24 @@ adds a launcher entry for Messages and a `messages` command in `~/.local/bin`, s
 for fractional scaling and applies the theme. Because the files are symlinks, edits in the repo take effect on the
 next reload.
 
-For login, greetd auto-logs in and Hyprland starts on hyprlock, so hyprlock is the only login and lock screen.
-`/etc/greetd/config.toml` (as root):
+### Login
+
+ReGreet authenticates through greetd before Hyprland starts. Hyprlock only locks an existing session.
+On a machine with greetd already enabled, back up `/etc/greetd/config.toml` and run from the repo root:
 
 ```
-[terminal]
-vt = 1
-
-[default_session]
-command = "uwsm start hyprland-uwsm.desktop"
-user = "jasper"
-
-[initial_session]
-command = "uwsm start hyprland-uwsm.desktop"
-user = "jasper"
+sudo pacman -S --needed greetd-regreet cage
+magick ~/Pictures/Wallpapers/sunset-dark.png -blur 0x18 -evaluate multiply 0.8172 -strip ~/.cache/regreet-sunset.png
+sudo install -m 644 ~/.cache/regreet-sunset.png /etc/greetd/sunset-dark.png
+sudo install -m 644 greetd/regreet.toml greetd/regreet.css /etc/greetd/
+sudo install -m 644 greetd/config.toml /etc/greetd/config.toml
 ```
 
-With auto-login, PAM no longer unlocks KWallet with the login password, so it asks once after boot.
+Reboot rather than restarting greetd during a session. Choose **Hyprland (uwsm-managed)** on first
+login; ReGreet remembers the selection but still requires authentication. The login background is a
+static copy so the greeter doesn't need access to your home directory.
+
+### Scratchpad
 
 For the three-finger scratchpad gesture, run `sh hypr/build-scratchpad.sh` from this repo
 before reloading Hyprland (requires `gcc`, `pkgconf`, `lua` and matching Hyprland headers).

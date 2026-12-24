@@ -108,7 +108,6 @@ do
 
 hl.on("hyprland.start", function ()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-    hl.exec_cmd("hyprlock") -- greetd auto-logs in, so this is the only login screen
     hl.exec_cmd("~/.config/hypr/scripts/theme.sh apply") -- light/dark theme; also starts ironbar
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
     hl.exec_cmd("~/.config/hypr/scripts/messages_service.py") -- texts from the phone over Bluetooth, with notifications
