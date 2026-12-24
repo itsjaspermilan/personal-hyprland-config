@@ -131,18 +131,18 @@ hl.config({
         gaps_in = 3,
         -- No top gap: the bar's layer surface already includes the 8px under it (room for its shadow).
         gaps_out = { top = 0, right = 8, bottom = 8, left = 8 },
-        border_size = 0, -- no window borders; focus shows through dim_inactive and inactive_opacity
+        border_size = 0, -- no window borders; focus shows through inactive_opacity
         extend_border_grab_area = 10,
         resize_on_border = true,
     },
     decoration = {
-        dim_inactive = true,
+        dim_inactive = false,
         dim_strength = 0.3,
         dim_special = 0.3,
         rounding = 6,
         border_part_of_window = false,
         active_opacity = 0.95,
-        inactive_opacity = 0.85,
+        inactive_opacity = 0.7,
         fullscreen_opacity = 1,
         blur = {
             size = 5,
@@ -504,7 +504,7 @@ local terminals = "^(kitty|ghostty|[Kk]onsole|Alacritty|gnome-terminal|xfce[0-9]
 
 hl.window_rule({ match = { class = "^(firefox|zen)$" }, opacity = "1.0 override" })
 hl.window_rule({ match = { class = "^(dev\\.jasper\\.messages)$" }, opacity = "1.0 override" }) -- see-through via its own CSS, so the text stays solid
-hl.window_rule({ match = { class = terminals }, opacity = "1.0 override" }) -- Override opacity in favor of terminal settings for opacity. If your terminal doesn't support transparency, you can remove this rule.
+hl.window_rule({ match = { class = terminals }, opacity = "1.0 override 0.75 override" }) -- Override opacity in favor of terminal settings for opacity. If your terminal doesn't support transparency, you can remove this rule.
 hl.window_rule({ match = { class = "^(mpv|org.kde.haruna|.*plex.*|org\\.kde\\.gwenview|.*vlc.*)$" }, opacity = "1.0 override" })
 
 -- Float Utility Windows
