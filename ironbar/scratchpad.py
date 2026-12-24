@@ -3,15 +3,20 @@ import json
 import os
 import socket
 import subprocess
+import time
 
 
 def ironbar(*args):
     subprocess.run(["ironbar", *args], stdout=subprocess.DEVNULL, check=True)
 
 
-def refresh(previous):
+def focused_monitor():
     monitors = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"]))
-    monitor = next((m for m in monitors if m["focused"]), None)
+    return next((m for m in monitors if m["focused"]), None)
+
+
+def refresh(previous):
+    monitor = focused_monitor()
     if not monitor:
         return previous
     desktop = monitor["activeWorkspace"]["id"]
@@ -22,9 +27,19 @@ def refresh(previous):
             action = "add-class" if number == desktop else "remove-class"
             ironbar("style", action, "desktops", f"desktop-{number}")
     if visible != previous[1]:
-        ironbar("style", "add-class" if visible else "remove-class", "scratchpad", "open")
-        ironbar("var", "set", "desktops_show", str(not visible).lower())
-        ironbar("var", "set", "scratchpad_show", str(visible).lower())
+        if visible:
+            ironbar("var", "set", "desktops_show", "false")
+            ironbar("var", "set", "scratchpad_show", "true")
+            ironbar("style", "add-class", "scratchpad", "open")
+        else:
+            ironbar("style", "remove-class", "scratchpad", "open")
+            ironbar("var", "set", "scratchpad_show", "false")
+            # Let the S fade in place before the numbers can push it sideways.
+            if previous[1]:
+                time.sleep(0.2)
+                monitor = focused_monitor()  # A quick second toggle may have reopened it.
+            if monitor and monitor["specialWorkspace"]["name"] != "special:special":
+                ironbar("var", "set", "desktops_show", "true")
         print("Hide scratchpad (Super+S)", flush=True)
     return desktop, visible
 
