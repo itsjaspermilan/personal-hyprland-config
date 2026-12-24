@@ -27,7 +27,7 @@ session_icon = "icon:system-shutdown-symbolic"
 
 [[start]]
 type = "workspaces"
-favorites = ["1", "2", "3"]
+favorites = ["1", "2"]
 sort = "index"
 
 [[center]]
