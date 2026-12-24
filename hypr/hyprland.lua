@@ -203,6 +203,8 @@ hl.config({
     -- },
 })
 
+-- Stop the swipe at the last workspace instead of creating an empty one
+hl.config({ gestures = { workspace_swipe_create_new = false } })
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "down",       action = "close" })
 local scratchpad = os.getenv("HOME") .. "/.local/lib/hyprland/scratchpad.so"
