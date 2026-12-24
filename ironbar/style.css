@@ -69,6 +69,11 @@ button {
   transition: background-color 180ms ease-out, color 180ms ease-out;
 }
 .control:hover { background-color: color-mix(in srgb, currentColor 7%, transparent); }
+/* Match the visible height of Adwaita's glyphs without changing the 16px slots. */
+#notifications picture, #session picture { transform: scale(0.95); }
+#wifi picture { transform: scale(1.14); }
+#bluetooth picture, #power picture { transform: scale(0.9); }
+#volume picture { transform: scale(1.06); }
 #session { color: var(--destructive); }
 .control.warning { color: var(--warning); }
 .control.critical { color: var(--destructive); }
