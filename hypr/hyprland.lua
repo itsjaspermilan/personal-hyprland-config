@@ -199,7 +199,8 @@ hl.config({
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "down",       action = "close" })
-hl.gesture({ fingers = 3, direction = "vertical", action = "special", workspace_name = "special" }) -- scratchpad, follows the fingers both ways
+hl.gesture({ fingers = 3, direction = "down", action = "special", workspace_name = "special" }) -- scratchpad: pull down, following the fingers
+hl.gesture({ fingers = 3, direction = "up",   action = "special", workspace_name = "special" }) -- and push back up
 
 end
 
