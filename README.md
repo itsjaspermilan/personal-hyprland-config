@@ -31,6 +31,12 @@ adds a launcher entry for Messages and a `messages` command in `~/.local/bin`, s
 for fractional scaling and applies the theme. Because the files are symlinks, edits in the repo take effect on the
 next reload.
 
+For the three-finger scratchpad gesture, run `sh hypr/build-scratchpad.sh` from this repo
+before reloading Hyprland (requires `gcc`, `pkgconf`, `lua` and matching Hyprland headers).
+The plugin lives in `~/.local/lib/hyprland/scratchpad.so`. Rebuild after Hyprland upgrades
+and restart the session if an older copy is loaded. Without the file, Super+S still works.
+Swipe down to open or up to close; reversing before release lets you pull it back.
+
 ## Layout
 
 - `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+)

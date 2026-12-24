@@ -199,7 +199,25 @@ hl.config({
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "down",       action = "close" })
-hl.gesture({ fingers = 3, direction = "vertical", action = "special", workspace_name = "special" }) -- scratchpad: slides down from the top and back up, following the fingers
+local scratchpad = os.getenv("HOME") .. "/.local/lib/hyprland/scratchpad.so"
+local plugin = io.open(scratchpad, "r")
+if plugin then
+    plugin:close()
+    if not hl.plugin.scratchpad then
+        hl.exec_cmd('hyprctl plugin load "$HOME/.local/lib/hyprland/scratchpad.so"')
+    end
+    hl.gesture({ fingers = 3, direction = "vertical", action = {
+        start = function(e)
+            if hl.plugin.scratchpad then hl.plugin.scratchpad.start(e.direction == "DOWN") end
+        end,
+        update = function(e)
+            if hl.plugin.scratchpad then hl.plugin.scratchpad.update(e.delta.y) end
+        end,
+        finish = function(e)
+            if hl.plugin.scratchpad then hl.plugin.scratchpad.finish(e.cancelled) end
+        end,
+    } })
+end
 
 end
 
