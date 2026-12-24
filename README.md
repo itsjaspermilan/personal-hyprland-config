@@ -63,7 +63,8 @@ Swipe down to open or up to close; reversing before release lets you pull it bac
 
 ## Layout
 
-- `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+)
+- `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+).
+  Launching a graphical app from a terminal leaves the terminal visible.
 - `hypr/scripts/`:
   - `panel.py`: the control panel popup (Notifications, Wi-Fi, Bluetooth, Volume, Power profile, Session)
   - `notifications.py`: the notification daemon, which also draws the volume/brightness popup
