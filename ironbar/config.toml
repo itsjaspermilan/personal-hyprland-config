@@ -53,7 +53,7 @@ format_popup = "%I:%M:%S %p"
 
 [[end]]
 type = "tray"
-icon_size = 12
+icon_size = 16
 
 # Control icons. They double as the tabs of the control panel (hypr/scripts/panel.py). status.sh, running
 # as each icon's tooltip script, sets the icon, the tooltip and the state classes (see that file).
@@ -65,7 +65,7 @@ show_if = "#notifications_show"
 tooltip = "{{watch:~/.config/ironbar/status.sh watch notifications}}"
 on_click_left = "~/.config/hypr/scripts/panel.py notifications"
 bar = [
-  { type = "image", src = "#notifications_icon", size = 12 },
+  { type = "image", src = "#notifications_icon", size = 16 },
   { type = "label", label = "#notifications_label" },
 ]
 
@@ -76,7 +76,7 @@ class = "control"
 show_if = "#wifi_show"
 tooltip = "{{watch:~/.config/ironbar/status.sh watch wifi}}"
 on_click_left = "~/.config/hypr/scripts/panel.py wifi"
-bar = [{ type = "image", src = "#wifi_icon", size = 12 }]
+bar = [{ type = "image", src = "#wifi_icon", size = 16 }]
 
 [[end]]
 type = "custom"
@@ -85,7 +85,7 @@ class = "control"
 show_if = "#bluetooth_show"
 tooltip = "{{watch:~/.config/ironbar/status.sh watch bluetooth}}"
 on_click_left = "~/.config/hypr/scripts/panel.py bluetooth"
-bar = [{ type = "image", src = "#bluetooth_icon", size = 12 }]
+bar = [{ type = "image", src = "#bluetooth_icon", size = 16 }]
 
 [[end]]
 type = "custom"
@@ -97,7 +97,7 @@ on_click_left = "~/.config/hypr/scripts/panel.py volume"
 on_click_right = "~/.config/hypr/scripts/osd.sh volume mute"
 on_scroll_up = "~/.config/hypr/scripts/osd.sh volume up"
 on_scroll_down = "~/.config/hypr/scripts/osd.sh volume down"
-bar = [{ type = "image", src = "#volume_icon", size = 12 }]
+bar = [{ type = "image", src = "#volume_icon", size = 16 }]
 
 [[end]]
 type = "custom"
@@ -106,7 +106,7 @@ class = "control"
 show_if = "#power_show"
 tooltip = "{{watch:~/.config/ironbar/status.sh watch power}}"
 on_click_left = "~/.config/hypr/scripts/panel.py power"
-bar = [{ type = "image", src = "#power_icon", size = 12 }]
+bar = [{ type = "image", src = "#power_icon", size = 16 }]
 
 [[end]]
 type = "custom"
@@ -115,4 +115,4 @@ class = "control"
 show_if = "#session_show"
 tooltip = "{{watch:~/.config/ironbar/status.sh watch session}}"
 on_click_left = "~/.config/hypr/scripts/panel.py session"
-bar = [{ type = "image", src = "#session_icon", size = 12 }]
+bar = [{ type = "image", src = "#session_icon", size = 16 }]
