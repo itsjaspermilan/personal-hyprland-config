@@ -29,7 +29,10 @@ session_icon = "icon:system-shutdown-symbolic"
 
 [[start]]
 type = "workspaces"
+name = "desktops"
 show_if = "#desktops_show"
+transition_type = "none"
+hidden = ["special:special"]
 favorites = ["1", "2"]
 sort = "index"
 
@@ -37,6 +40,8 @@ sort = "index"
 type = "custom"
 name = "scratchpad"
 show_if = "#scratchpad_show"
+transition_type = "crossfade"
+transition_duration = 200
 tooltip = "{{watch:python3 ~/.config/ironbar/scratchpad.py}}"
 on_click_left = "hyprctl dispatch 'hl.dsp.workspace.toggle_special()'"
 bar = [{ type = "label", label = "S" }]
