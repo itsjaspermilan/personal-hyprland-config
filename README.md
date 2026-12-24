@@ -31,6 +31,24 @@ adds a launcher entry for Messages and a `messages` command in `~/.local/bin`, s
 for fractional scaling and applies the theme. Because the files are symlinks, edits in the repo take effect on the
 next reload.
 
+For login, greetd auto-logs in and Hyprland starts on hyprlock, so hyprlock is the only login and lock screen.
+`/etc/greetd/config.toml` (as root):
+
+```
+[terminal]
+vt = 1
+
+[default_session]
+command = "uwsm start hyprland-uwsm.desktop"
+user = "jasper"
+
+[initial_session]
+command = "uwsm start hyprland-uwsm.desktop"
+user = "jasper"
+```
+
+With auto-login, PAM no longer unlocks KWallet with the login password, so it asks once after boot.
+
 For the three-finger scratchpad gesture, run `sh hypr/build-scratchpad.sh` from this repo
 before reloading Hyprland (requires `gcc`, `pkgconf`, `lua` and matching Hyprland headers).
 The plugin lives in `~/.local/lib/hyprland/scratchpad.so`. Rebuild after Hyprland upgrades
@@ -54,7 +72,8 @@ Swipe down to open or up to close; reversing before release lets you pull it bac
 - `ironbar/`: the bar (GTK4, so it renders at the real fractional scale); `style.css` is the layout,
   `light.css`/`dark.css` the colours, `status.sh` feeds the control icons
 - `hypridle/`: locks the screen before suspend (closing the lid) and after 5 idle minutes, then turns the screen
-  off 30 s later
+  off 30 s later (any key or mouse movement turns it back on). Its log, with hyprlock's, is in
+  `journalctl --user -t hypridle`
 - `hyprlock/`, `hyprpaper/`, `kitty/`: per-app configs, with `light`/`dark` colour files next to them
 - `mc/`: Midnight Commander's `transparent` skin (the default skin with the blue backgrounds swapped for the
   terminal's own, so kitty's transparency shows through and text follows the light/dark theme) and a keymap
