@@ -118,6 +118,12 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("wl-paste --watch cliphist store")
     hl.exec_cmd("xhost +SI:localuser:root")
     hl.exec_cmd("~/.config/hypr/scripts/ssh-add-kwallet.sh") -- finish PAM wallet login before loading the SSH key
+
+    -- Launch directly so Hyprland can associate each workspace rule with its child process.
+    hl.exec_cmd(TERMINAL, { workspace = "1" })
+    hl.exec_cmd(TERMINAL, { workspace = "1" })
+    hl.exec_cmd(BROWSER, { workspace = "2 silent" })
+    hl.exec_cmd(TERMINAL .. " -e ~/.local/bin/messages", { workspace = "special silent", no_initial_focus = true })
 end)
 
 end

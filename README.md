@@ -48,6 +48,10 @@ Reboot rather than restarting greetd during a session. Choose **Hyprland (uwsm-m
 login; ReGreet remembers the selection but still requires authentication. The login background is a
 static copy so the greeter doesn't need access to your home directory.
 
+Hyprland starts with two Kitty windows on desktop 1, Firefox on desktop 2 and `messages` running
+in Kitty in the hidden scratchpad (Super+S). Desktop 1 stays focused. Reloading the config does
+not launch another set of windows.
+
 For automatic wallet unlock, use `kdewallet` as the default wallet with the same password as your
 account. The greetd PAM stack needs `pam_kwallet5.so` for authentication and session startup, and
 KDE's `ksecretd` must provide Secret Service. `ssh-add-kwallet.sh` finishes the PAM handoff before
