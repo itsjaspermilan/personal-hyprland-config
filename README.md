@@ -1,7 +1,7 @@
 # personal-hyprland-config
 
 My Hyprland desktop on a ThinkPad T14 (CachyOS, display at 1.25 scale): Adwaita colours in light or dark,
-borderless windows with soft shadows, a translucent ironbar whose control icons are the tabs of a popup control
+borderless windows with soft shadows, a transparent ironbar whose control icons are the tabs of a popup control
 panel, animated notifications with a history, a Messages app for the phone's texts over Bluetooth, a GTK4 app launcher with quick answers (maths, time zones, currency,
 weather, stocks) and gradient wallpapers. Everything follows the GNOME light/dark setting.
 
@@ -108,9 +108,9 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 ## Bar
 
 Ironbar sits 8px from the screen edges and 8px above the windows, with the same 6px corner radius as the
-windows. Hyprland can't draw shadows on layer surfaces, so the bar draws its own CSS shadow: the 8px gap is
+windows. The 8px gap is
 `#bar`'s margin inside the bar's surface (not ironbar's `[margin]`), which is why `gaps_out` in `hyprland.lua` has
-no top gap. The background is 70% opaque with Hyprland's blur behind it.
+no top gap. The bar has no background of its own (`--bar-bg` is transparent), so the wallpaper shows through.
 
 ## Notifications
 

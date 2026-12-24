@@ -13,7 +13,7 @@
   background-color: var(--bar-bg);
   border-radius: 6px; /* same as Hyprland's decoration.rounding */
   margin: 8px; /* gap to the screen edges and the windows; also the room for the shadow */
-  box-shadow: 0 0 6px var(--shadow);
+  box-shadow: none;
   padding: 0 6px;
   color: var(--fg);
 }
