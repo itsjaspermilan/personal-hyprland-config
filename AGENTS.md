@@ -60,6 +60,8 @@ Read `README.md` first for what everything does. This file collects the gotchas.
 - Both close when they lose focus. Starting them again while open closes them (the panel only does this when you
   open the same tab again). In tests, check no instance is left over before starting a new one, or the second
   start just closes the first.
+- Keep a reference to `Gio.AppInfoMonitor` on the resident launcher or it stops receiving app changes.
+  Refresh the results directly: `reset()` skips visible windows.
 - The launcher's online lookups (`lookups.py`) call Open-Meteo, Frankfurter (`api.frankfurter.dev`; the old
   `.app` domain redirects) and Yahoo's chart/search endpoints (needs a User-Agent). Test them headlessly:
   `python3 -c 'import lookups as L; r = L.lookup("100 usd to cad"); print(r.fetch().title)'` from `hypr/scripts`.

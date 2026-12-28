@@ -235,7 +235,8 @@ it through `uwsm app`. Quick answers from `hypr/scripts/lookups.py` show up as t
 | `weather toronto`, `weather` | current weather (the last place is remembered) | [Open-Meteo](https://open-meteo.com) (CC BY 4.0) |
 | `stock aapl`, `stock apple`, `$shop.to` | stock price and day change | Yahoo Finance (delayed) |
 
-Online lookups wait for a pause in typing. The clipboard picker (Super+V) is the same window in `--dmenu` mode.
+Newly installed apps appear automatically, even during a search. Online lookups wait for a pause in typing.
+The clipboard picker (Super+V) is the same window in `--dmenu` mode.
 
 ## Control panel
 

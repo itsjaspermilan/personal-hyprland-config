@@ -174,11 +174,12 @@ class Launcher(Gtk.Application):
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER)
         if not self.dmenu:
             self.hold()  # stay resident between uses
+            self.app_monitor = Gio.AppInfoMonitor.get()
+            self.app_monitor.connect("changed", self.on_apps_changed)
             self.items = installed_apps()
             self.history = load_history()
             self.build()
             self.update()
-            Gio.AppInfoMonitor.get().connect("changed", lambda _monitor: self.reset(reload_apps=True))
             FIFO.parent.mkdir(parents=True, exist_ok=True)
             FIFO.unlink(missing_ok=True)
             os.mkfifo(FIFO, 0o600)
@@ -224,15 +225,17 @@ class Launcher(Gtk.Application):
         self.win.set_visible(False)
         GLib.idle_add(self.reset)
 
-    def reset(self, reload_apps=False):
+    def on_apps_changed(self, _monitor):
+        self.items = installed_apps()
+        self.update()
+
+    def reset(self):
         """Back to the empty search with fresh usage counts, off screen, so the next show costs nothing."""
         if self.win.get_visible():
             return GLib.SOURCE_REMOVE
         if self.lookup_timer:
             GLib.source_remove(self.lookup_timer)
             self.lookup_timer = 0
-        if reload_apps:
-            self.items = installed_apps()
         self.history = load_history()
         self.entry.set_text("")
         self.update()
