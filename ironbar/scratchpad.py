@@ -23,7 +23,7 @@ def refresh(previous):
     visible = monitor["specialWorkspace"]["name"] == "special:special"
     # Ironbar loses its focused class when Hyprland dismisses a special workspace.
     if desktop != previous[0]:
-        for number in (1, 2):
+        for number in (1, 2, 3):
             action = "add-class" if number == desktop else "remove-class"
             ironbar("style", action, "desktops", f"desktop-{number}")
     if visible != previous[1]:

@@ -78,7 +78,7 @@ Swipe down to open or up to close; reversing before release lets you pull it bac
     phone. `messages.py` is its window and `messages_tui.py` its terminal version; `messages_core.py` is what they
     share and `emoji_codes.py` the `:emoji:` codes
   - `launcher.py`, `launcher.sh`: the resident app launcher (and clipboard picker); `lookups.py` has its quick answers
-  - `ws-toggle.sh`: Super+Tab, flips between the two desktops
+  - `ws-toggle.sh`: Super+Tab and Super+Shift+Tab, cycle through the three desktops
   - `theme.sh`: switches light/dark and the wallpaper
   - `osd.sh`: volume/brightness keys, with the level shown as a popup at the top centre
   - `clipboard.sh`, `screenshot.sh`, `ssh-add-kwallet.sh`: small helpers
@@ -132,8 +132,8 @@ gives the window an alpha channel. Restart Firefox after installing. To undo, de
 | Super+Q, Super+Escape | close window, kill window |
 | Super+F, Super+D, Super+Alt+Space, Super+J | fullscreen, maximise, float, toggle split |
 | Super+arrows, Super+Shift+arrows | focus, move window |
-| Super+1/2, Super+Shift+1/2 | go to desktop 1 or 2, move the window there |
-| Super+Tab | flip between the two desktops |
+| Super+1/2/3, Super+Shift+1/2/3 | go to desktop 1, 2 or 3, move the window there |
+| Super+Tab, Super+Shift+Tab | next, previous desktop (wraps around) |
 | Super+Ctrl+Left/Right | next workspace |
 | three-finger swipe left/right | switch workspace (stops at the last one instead of creating a new one) |
 | Super+S, Super+Shift+S, three-finger swipe up/down | scratchpad, move window to it, drag it down or up with the fingers |

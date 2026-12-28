@@ -17,7 +17,7 @@ MONITOR3 = ""
 PRIMARY_MONITOR = MONITOR1
 
 -- Workspaces
-NUM_WPM = 2 -- Number of workspaces per monitor (Max 10)
+NUM_WPM = 3 -- Number of workspaces per monitor (Max 10)
 
 
 ---------- colors ----------
@@ -267,9 +267,9 @@ hl.bind(mainMod .. " + Up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
 hl.bind("ALT + Tab",           hl.dsp.window.cycle_next({ next = false }))
 hl.bind("ALT + SHIFT + Tab",   hl.dsp.window.cycle_next())
--- Super + Tab: flip between the two desktops
+-- Super + Tab / Super + Shift + Tab: next / previous desktop, wrapping around
 hl.bind(mainMod .. " + Tab",         hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-toggle.sh"))
-hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-toggle.sh"))
+hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-toggle.sh prev"))
 
 -- Move active window around workspaces & monitors
 hl.bind(mainMod .. " + SHIFT + Up",                   hl.dsp.window.move({ direction = "u" }))
@@ -285,7 +285,7 @@ hl.bind(mainMod .. " + CONTROL + SHIFT + Right",      hl.dsp.window.move({ works
 hl.bind(mainMod .. " + CONTROL + SHIFT + Left",       hl.dsp.window.move({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_up",   hl.dsp.window.move({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_down", hl.dsp.window.move({ workspace = "m+1" }))
--- Super + Shift + 1/2: move the window to that desktop and follow it
+-- Super + Shift + 1-3: move the window to that desktop and follow it
 for i = 1, NUM_WPM do
     hl.bind(mainMod .. " + SHIFT + " .. digitCode(i % 10), hl.dsp.window.move({ workspace = i }))
 end
@@ -375,7 +375,7 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/.config/hypr/scripts/panel.py noti
 ---- WORKSPACES & MONITORS ----
 -------------------------------
 
--- Super + 1/2: go to that desktop
+-- Super + 1-3: go to that desktop
 for i = 1, NUM_WPM do
     hl.bind(mainMod .. " + " .. digitCode(i % 10), hl.dsp.focus({ workspace = i }))
 end
@@ -626,6 +626,7 @@ do
 hl.workspace_rule({ workspace = "name:gaming", monitor = PRIMARY_MONITOR, default = true })
 hl.workspace_rule({ workspace = "1", monitor = MONITOR1, default = true, persistent = true })
 hl.workspace_rule({ workspace = "2", monitor = MONITOR1, default = true, persistent = true })
+hl.workspace_rule({ workspace = "3", monitor = MONITOR1, default = true, persistent = true })
 -- hl.workspace_rule({ workspace = "4", monitor = MONITOR2, default = true, persistent = true })
 -- hl.workspace_rule({ workspace = "5", monitor = MONITOR2, default = true, persistent = true })
 -- hl.workspace_rule({ workspace = "6", monitor = MONITOR2, default = true, persistent = true })

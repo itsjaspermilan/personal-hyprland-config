@@ -33,7 +33,7 @@ name = "desktops"
 show_if = "#desktops_show"
 transition_type = "none"
 hidden = ["special:special"]
-favorites = ["1", "2"]
+favorites = ["1", "2", "3"]
 sort = "index"
 
 [[start]]
