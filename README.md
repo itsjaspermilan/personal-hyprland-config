@@ -10,7 +10,7 @@ weather, stocks) and gradient wallpapers. Everything follows the GNOME light/dar
 ```
 sudo pacman -S --needed hyprland uwsm kitty ironbar gtk4-layer-shell libnotify hyprpaper hyprlock hypridle \
   hyprpolkitagent cliphist playerctl brightnessctl grim slurp swash wl-clipboard hyprpicker imagemagick \
-  python-gobject gtk4 libadwaita networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
+  python-gobject udisks2 gtk4 libadwaita networkmanager bluez-utils wireplumber libpulse power-profiles-daemon \
   ttf-meslo-nerd adwaita-icon-theme adw-gtk-theme qt6ct kconfig libcanberra sound-theme-freedesktop
 ```
 
@@ -70,6 +70,8 @@ Swipe down to open or up to close; reversing before release lets you pull it bac
 - `hypr/hyprland.lua`: the whole Hyprland config in one file (Lua syntax, Hyprland 0.57+).
   Launching a graphical app from a terminal leaves the terminal visible.
 - `hypr/scripts/`:
+  - `automount.py`: mounts SD cards and removable USB drives through UDisks at login and on insertion.
+    Open them in Dolphin (Super+E) and eject them there before unplugging.
   - `panel.py`: the control panel popup (Notifications, Wi-Fi, Bluetooth, Volume, Power profile, Session)
   - `notifications.py`: the notification daemon, which also draws the volume/brightness popup
   - `messages_service.py`: the Messages service (SMS from the phone over Bluetooth); `bt_map.py` talks to the

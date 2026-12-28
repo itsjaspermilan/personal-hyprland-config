@@ -133,6 +133,11 @@ Read `README.md` first for what everything does. This file collects the gotchas.
   After any test run, check that `~/.mozilla` doesn't exist and move it aside if it does (only once Firefox
   has quit).
 
+## Removable storage
+
+- Hyprland starts `hypr/scripts/automount.py` at login. It uses the UDisks 2 GI bindings; don't also run
+  `udiskie`. Manual unmounts stick until reinsertion or the next login.
+
 ## Screenshots and measuring
 
 - `grim -g "x,y wxh"` uses logical coordinates: the laptop screen is 1536x960 logical at scale 1.25 (1920x1200

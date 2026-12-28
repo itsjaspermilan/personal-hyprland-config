@@ -112,6 +112,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("~/.config/hypr/scripts/notifications.py") -- notifications and the volume/brightness popup
     hl.exec_cmd("~/.config/hypr/scripts/messages_service.py") -- texts from the phone over Bluetooth, with notifications
     hl.exec_cmd("~/.config/hypr/scripts/launcher.py --daemon") -- Super+Space launcher, kept resident
+    hl.exec_cmd("~/.config/hypr/scripts/automount.py")
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("systemd-cat -t hypridle hypridle") -- locks before suspend (lid close) and when idle, see hypridle/hypridle.conf; log (with hyprlock): journalctl --user -t hypridle
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")
