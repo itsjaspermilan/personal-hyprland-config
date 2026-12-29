@@ -1,77 +1,13 @@
-/* Translucent Firefox chrome (toolbar and tab sidebar) in Adwaita colours, so Hyprland's blur shows through.
-   Pages stay opaque. Needs the prefs in user.js. Variable names are from Firefox 162's browser-colors.css,
-   browser-shared.css and sidebar.css; if a Firefox update makes the chrome opaque again, check those. */
+/* Window corners match libadwaita's 15px --window-radius. Maximized and tiled windows stay square. */
+@media (-moz-gtk-csd-transparency-available) {
+  :root[customtitlebar][sizemode="normal"]:not([tiled]) {
+    --window-border-radius: 15px !important;
 
-:root {
-  --jm-chrome-bg: rgba(250, 250, 251, 0.45);
-  --jm-chrome-bg-inactive: rgba(250, 250, 251, 0.65);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --jm-chrome-bg: rgba(34, 34, 38, 0.55);
-    --jm-chrome-bg-inactive: rgba(34, 34, 38, 0.75);
+    body,
+    dialog::backdrop {
+      border-radius: 15px !important;
+    }
   }
-}
-
-/* One tinted layer behind everything; the toolbars and sidebar on top of it are clear */
-:root#main-window {
-  appearance: none !important;
-  background: var(--jm-chrome-bg) !important;
-  --toolbox-background-color: transparent !important;
-  --toolbox-background-color-inactive: transparent !important;
-  --toolbar-background-color: transparent !important;
-  --sidebar-background-color: transparent !important;
-}
-:root#main-window:-moz-window-inactive {
-  background: var(--jm-chrome-bg-inactive) !important;
-}
-
-#navigator-toolbox,
-#nav-bar,
-#TabsToolbar,
-#PersonalToolbar,
-#sidebar-main,
-#sidebar-box,
-#browser {
-  appearance: none !important;
-  background: transparent !important;
-}
-
-/* Stronger contrast on the clear chrome: selected tab, hover, and the URL bar */
-:root {
-  --jm-tab-selected: rgba(255, 255, 255, 0.85);
-  --jm-tab-hover: rgba(0, 0, 0, 0.08);
-  --jm-field-bg: rgba(255, 255, 255, 0.6);
-  --jm-accent: #3584e4;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --jm-tab-selected: rgba(255, 255, 255, 0.22);
-    --jm-tab-hover: rgba(255, 255, 255, 0.1);
-    --jm-field-bg: rgba(255, 255, 255, 0.12);
-    --jm-accent: #78aeed;
-  }
-}
-
-.tabbrowser-tab[selected] .tab-background {
-  background-color: var(--jm-tab-selected) !important;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
-  outline: 1px solid color-mix(in srgb, var(--jm-accent) 60%, transparent) !important;
-}
-.tabbrowser-tab[selected] .tab-label {
-  font-weight: 600 !important;
-}
-.tabbrowser-tab:not([selected]):hover .tab-background {
-  background-color: var(--jm-tab-hover) !important;
-}
-
-#urlbar-background,
-#searchbar {
-  background-color: var(--jm-field-bg) !important;
-  border: 1px solid rgba(128, 128, 128, 0.35) !important;
-}
-#urlbar[focused] > #urlbar-background {
-  border-color: var(--jm-accent) !important;
 }
 
 /* One-row layout: navigation bar (back/forward, URL bar) on the left, tabs on the right.
@@ -91,3 +27,8 @@
 #TabsToolbar { order: 2 !important; flex: 1 1 0 !important; min-width: 0 !important; }
 #PersonalToolbar { order: 4 !important; flex: 1 1 100% !important; }
 #TabsToolbar .titlebar-buttonbox-container { display: none !important; }
+/* Window buttons go at the far right of the row, after the menu button */
+:root[customtitlebar]:not([inFullscreen]) #nav-bar > .titlebar-buttonbox-container {
+  display: flex !important;
+  order: 3 !important;
+}

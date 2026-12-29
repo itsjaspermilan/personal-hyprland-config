@@ -92,7 +92,7 @@ Swipe down to open or up to close; reversing before release lets you pull it bac
 - `mc/`: Midnight Commander's `transparent` skin (the default skin with the blue backgrounds swapped for the
   terminal's own, so kitty's transparency shows through and text follows the light/dark theme) and a keymap
   that adds Alt+1…Alt+0 for F1…F10 (Esc then a digit works too); `install.sh` selects the skin in `~/.config/mc/ini`
-- `firefox/`: `userChrome.css` (translucent toolbar and tab sidebar) and the `user.js` prefs it needs; `install.sh`
+- `firefox/`: `userChrome.css` (one-row toolbar, GNOME window corners) and the `user.js` pref it needs; `install.sh`
   links both into the default Firefox profile
 - `qt/`: Adwaita palettes for qt6ct and KDE apps (`kdeglobals` colour groups)
 - `wallpapers/gen_wallpaper.py`: generates the gradient wallpapers, a light and a dark variant of each (no
@@ -116,12 +116,11 @@ Cycle with Super+Shift+W, the panel's Session tab or `theme.sh wallpaper next|pr
 
 ## Firefox
 
-The toolbar and tab sidebar are translucent (Adwaita colours, light or dark following the system), so the window
-blur shows through; pages stay opaque. Tabs, address bar and menu buttons share one row (address bar on the
-left, then tabs, then the extensions, overflow and menu buttons). Two prefs in `firefox/user.js` make it work:
-`toolkit.legacyUserProfileCustomizations.stylesheets` loads `userChrome.css`, and `widget.transparent-windows`
-gives the window an alpha channel. Restart Firefox after installing. To undo, delete `user.js` and
-`chrome/userChrome.css` from the profile and reset both prefs in `about:config`.
+The window is opaque, with 15px corners like libadwaita apps. Tabs, address bar and menu buttons share one row
+(address bar on the left, then tabs, then the extensions, overflow and menu buttons, then the window buttons).
+The `toolkit.legacyUserProfileCustomizations.stylesheets` pref in `firefox/user.js` loads `userChrome.css`.
+Restart Firefox after installing. To undo, delete `user.js` and `chrome/userChrome.css` from the profile and
+reset that pref in `about:config`.
 
 ## Keys (Super = mod)
 
@@ -184,7 +183,7 @@ click it, or Reply, to open the conversation. Two front ends talk to it over D-B
 which also starts it on demand):
 
 - the window, `messages.py`: Messages in the launcher. Drag the divider to resize the conversation list (it is
-  remembered); narrower than 600 px it shows the list or one conversation. It is see-through like Firefox.
+  remembered); narrower than 600 px it shows the list or one conversation. It is see-through.
   Ctrl+N starts a new conversation, Ctrl+W closes the window. Right-click or long-press a conversation (or press
   Menu) to pin it to the top.
 - the terminal version, `messages` (`messages_tui.py`): one screen at a time, the list of conversations or one

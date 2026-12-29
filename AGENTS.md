@@ -114,17 +114,16 @@ Read `README.md` first for what everything does. This file collects the gotchas.
 
 ## Firefox
 
-- `userChrome.css` makes `#main-window` the one tinted layer and clears the toolbox/toolbar/sidebar variables
-  (`--toolbox-background-color`, `--toolbar-background-color`, `--sidebar-background-color`; names from Firefox
-  162's `browser-colors.css`/`sidebar.css` in `browser/omni.ja`). Firefox updates can rename them.
+- `userChrome.css` sets 15px window corners (libadwaita's `--window-radius`) over Firefox's GTK 3 radius
+  (`env(-moz-gtk-csd-titlebar-radius)` in `browser.css`), and shows `#nav-bar`'s window buttons, which Firefox
+  hides while the tab strip is visible.
 - The same file puts tabs, URL bar and menu buttons in one row: `#navigator-toolbox` is a wrapping flex row,
   `#nav-bar` and `#nav-bar-customization-target` are `display: contents` so each button can get its own `order`,
   and the extensions, overflow and hamburger (`#PanelUI-button` in Firefox 162, not `#PanelUI-menu-button`)
   come after `#TabsToolbar`. Hamburger can't be dragged into the tab strip in customize mode, hence the CSS.
 - Never edit `userChrome.css` with `sed -i` (or anything that replaces the file): the profile's copy is a symlink
   into this repo and it becomes a plain file, so the repo and the live file drift apart. Edit the repo file in place.
-- Without `widget.transparent-windows` the window has no alpha and the chrome renders opaque. Hyprland's
-  Firefox rule keeps opacity at 1.0 so pages aren't see-through.
+- Hyprland's Firefox rule keeps opacity at 1.0 so pages aren't see-through.
 - Profiles are in `~/.config/mozilla/firefox` (Firefox 147+). Don't kill the user's Firefox. Test in a throwaway
   instance on a headless output: `hyprctl output create headless`, then
   `firefox --new-instance --class fftest --profile /tmp/fftest` with a window rule sending `fftest` there.
