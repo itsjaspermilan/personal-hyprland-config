@@ -114,9 +114,9 @@ Read `README.md` first for what everything does. This file collects the gotchas.
 
 ## Firefox
 
-- `userChrome.css` sets 15px window corners (libadwaita's `--window-radius`) over Firefox's GTK 3 radius
-  (`env(-moz-gtk-csd-titlebar-radius)` in `browser.css`), and shows `#nav-bar`'s window buttons, which Firefox
-  hides while the tab strip is visible.
+- Window corners come from the GTK 3 theme (`env(-moz-gtk-csd-titlebar-radius)`). Change them in GTK 3 CSS, not
+  `userChrome.css`: rounding only the page content leaves GTK's window showing as a second rim.
+- `userChrome.css` shows `#nav-bar`'s window buttons, which Firefox hides while the tab strip is visible.
 - The same file puts tabs, URL bar and menu buttons in one row: `#navigator-toolbox` is a wrapping flex row,
   `#nav-bar` and `#nav-bar-customization-target` are `display: contents` so each button can get its own `order`,
   and the extensions, overflow and hamburger (`#PanelUI-button` in Firefox 162, not `#PanelUI-menu-button`)

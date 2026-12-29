@@ -1,15 +1,3 @@
-/* Window corners match libadwaita's 15px --window-radius. Maximized and tiled windows stay square. */
-@media (-moz-gtk-csd-transparency-available) {
-  :root[customtitlebar][sizemode="normal"]:not([tiled]) {
-    --window-border-radius: 15px !important;
-
-    body,
-    dialog::backdrop {
-      border-radius: 15px !important;
-    }
-  }
-}
-
 /* One-row layout: navigation bar (back/forward, URL bar) on the left, tabs on the right.
    The bookmarks bar, if shown, keeps its own row underneath. */
 #navigator-toolbox {
